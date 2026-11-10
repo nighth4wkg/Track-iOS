@@ -151,13 +151,13 @@ enum Motion {
     static let fastSpeedup = 1.75
     /// How much faster than at 60 Hz every length is on this screen: `fastSpeedup` above `paceRate`, else 1.
     static var speed: Double { Refresh.rate > paceRate ? fastSpeedup : 1 }
-    /// Settings › Motion: every length of the app's own times the one picked (the lengths above are Faster, 1; each
-    /// step a little slower or faster). Read on each move, so a pick shows at once. The owner's pick (2026-11-09, as the
-    /// PWA): Default is the old Slow and Faster the old Default, in even steps.
+    /// Settings › Motion: every length of the app's own times the one picked (the lengths above are Default, 1; each
+    /// step a little slower or faster). Read on each move, so a pick shows at once. The owner's pick (2026-11-10): at
+    /// the PWA's Default (1.15, now Slower) the app read as too slow, so Default is 1 again, in even steps.
     static let speedKey = "motionSpeed"
-    static let speeds: [(name: String, scale: Double)] = [("Slower", 1.32), ("Slow", 1.23), ("Default", 1.15), ("Fast", 1.07), ("Faster", 1)]
-    static let defaultSpeed = 1.15
-    /// The pick kept, or Default for none or one no longer listed (0.87, 0.77 from before).
+    static let speeds: [(name: String, scale: Double)] = [("Slower", 1.15), ("Slow", 1.07), ("Default", 1), ("Fast", 0.93), ("Faster", 0.87)]
+    static let defaultSpeed = 1.0
+    /// The pick kept, or Default for none or one no longer listed (1.32, 1.23 from before).
     static func picked(_ kept: Double?) -> Double { kept.flatMap { kept in speeds.first { $0.scale == kept }?.scale } ?? defaultSpeed }
     static var pace: Double { AB.pace * picked(UserDefaults.standard.object(forKey: speedKey) as? Double) }
     /// How long a move of `distance` points takes at the app's pace, at the screen's rate: no shorter than `normal`
