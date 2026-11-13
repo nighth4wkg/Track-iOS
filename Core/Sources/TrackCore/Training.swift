@@ -49,6 +49,8 @@ public struct Exercise: Codable, Equatable, Identifiable, Sendable {
     public var id: String
     public var name: String
     public var sets: [TrainingSet]
+    /// The website's: swapped in for today only, the name its split keeps. Kept as read; nothing here reads it yet.
+    public var was: String?
 
     public init(id: String = newID(), name: String, sets: [TrainingSet]) {
         self.id = id; self.name = name; self.sets = sets
@@ -127,6 +129,11 @@ public struct Settings: Codable, Equatable, Sendable {
     /// What an exercise name counts as on Rank, keyed by LiftTable.nameKey: a lift id, or "none". Ids this version
     /// doesn't know (from a newer one) are kept and ignored.
     public var lifts: [String: String]?
+    /// The website's suggested numbers in empty fields, and whether hard or easy sets move them; off when absent. Its
+    /// weight step per exercise in kg, keyed by LiftTable.nameKey. Kept as read; nothing here reads them yet.
+    public var suggest: Bool?
+    public var adapt: Bool?
+    public var steps: [String: Double]?
 
     public init() {}
 }

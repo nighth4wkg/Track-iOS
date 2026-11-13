@@ -53,6 +53,24 @@ final class TrainingCodingTests: XCTestCase {
         XCTAssertFalse(own.contains("\"from\""), "a workout logged here carries no from")
     }
 
+    func testTheWebsitesNewerFieldsComeBackAsWritten() throws {
+        var training = try TrainingFile.decode(fixture())
+        training.sessions[0].exercises[0].was = "Bench press"
+        training.settings.suggest = true
+        training.settings.adapt = false
+        training.settings.steps = ["bench press": 2.5]
+        let json = try TrainingFile.encode(training)
+        let back = try TrainingFile.decode(json)
+        XCTAssertEqual(back, training)
+        XCTAssertTrue(back.isValid)
+        let object = try JSONSerialization.jsonObject(with: json) as! [String: Any]
+        let settings = object["settings"] as! NSDictionary
+        XCTAssertEqual(settings["steps"] as? NSDictionary, ["bench press": 2.5] as NSDictionary)
+        XCTAssertEqual(settings["adapt"] as? Bool, false)
+        let own = try XCTUnwrap(String(data: TrainingFile.encode(Training()), encoding: .utf8))
+        for key in ["was", "suggest", "adapt", "steps"] { XCTAssertFalse(own.contains("\"\(key)\""), "\(key) is written only when set") }
+    }
+
     func testOlderCopiesWithoutQuestVersionReadAsZero() throws {
         let json = #"{"version":1,"splits":[],"sessions":[],"active":null,"restUntil":null,"settings":{"unit":"kg","weeklyGoal":3,"restSeconds":90,"theme":"system"}}"#
         XCTAssertEqual(try TrainingFile.decode(Data(json.utf8)).questVersion, 0)
@@ -115,6 +133,16 @@ final class TrainingCodingTests: XCTestCase {
         bad = try TrainingFile.decode(fixture())
         bad.sessions[0].exercises[0].sets[0].kg = nil
         XCTAssertFalse(bad.isValid, "a done set without a weight")
+        for steps in [["bench press": 0], ["bench press": Limits.kg + 1], ["": 2.5]] {
+            bad = try TrainingFile.decode(fixture())
+            bad.settings.steps = steps
+            XCTAssertFalse(bad.isValid, "weight steps \(steps)")
+        }
+        for was in ["  ", String(repeating: "a", count: Limits.name + 1)] {
+            bad = try TrainingFile.decode(fixture())
+            bad.splits[0].exercises[0].was = was
+            XCTAssertFalse(bad.isValid, "a split name of \(was.count) characters")
+        }
     }
 
     func testAnUnreadableFileIsSetAsideNotDestroyed() throws {

@@ -111,6 +111,7 @@ extension Training {
         let settingsOK = Limits.weeklyGoal.contains(settings.weeklyGoal) && Limits.restSeconds.contains(settings.restSeconds)
             && (settings.bodyweight.map { Limits.bodyweight.contains($0) } ?? true)
             && (settings.lifts.map(Self.validChoices) ?? true)
+            && (settings.steps.map(Self.validSteps) ?? true)
         let idsOK = Set(splits.map(\.id)).count == splits.count && Set(workouts.map(\.id)).count == workouts.count
         let sessionsOK = sessions.allSatisfy { ($0.finishedAt ?? .min) >= $0.startedAt && !$0.completedSets.isEmpty }
         let listsOK = (splits.map(\.exercises) + workouts.map(\.exercises)).allSatisfy(Self.validList)
@@ -123,9 +124,17 @@ extension Training {
             && lifts.allSatisfy { (1...Limits.liftKey).contains($0.key.utf16.count) && (1...Limits.name).contains($0.value.utf16.count) }
     }
 
+    /// Weight steps: as many as choices, the same key lengths, each above 0 kg and at most the weight limit.
+    private static func validSteps(_ steps: [String: Double]) -> Bool {
+        steps.count <= Limits.liftChoices && steps.allSatisfy { (1...Limits.liftKey).contains($0.key.utf16.count) && $0.value > 0 && $0.value <= Limits.kg }
+    }
+
     private static func validList(_ exercises: [Exercise]) -> Bool {
         let sets = exercises.flatMap(\.sets)
         guard Set(exercises.map(\.id)).count == exercises.count, Set(sets.map(\.id)).count == sets.count else { return false }
+        // A swapped-in exercise's split name, as the website checks a name: trimmed, 1 to the name limit.
+        let wasOK = exercises.allSatisfy { $0.was.map { (1...Limits.name).contains($0.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count) } ?? true }
+        guard wasOK else { return false }
         return sets.allSatisfy { set in
             let numbers = (set.kg.map { (0...Limits.kg).contains($0) } ?? true) && (set.reps.map { (0...Limits.reps).contains($0) } ?? true)
             return numbers && (set.rir.map { (0...Limits.rir).contains($0) } ?? true) && (!set.done || set.isValid)
