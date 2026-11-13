@@ -21,8 +21,6 @@ final class MotionCheck {
     private let model: AppModel
     private let meter = Meter()
     private let causes: Bool
-    /// Added to each motion's name (", old way" in the old-way pass).
-    private var suffix = ""
     private var rows: [MotionRow] = []
     /// The training as the check began: every run opens the same split, past workout and lift (each run adds a workout).
     private var base: Training?
@@ -53,14 +51,12 @@ final class MotionCheck {
                     passes.append(check.rows)
                 }
                 check.rows = middle(passes)
-                await check.oldWay()
             } else {
                 await check.all()
                 check.reset()
                 await check.plainKeyboard()
                 // No ", empty" pass any more (to build 126): every screen empty was smooth, so the waits are each
                 // screen's content; it made the check a third longer.
-                await check.oldWay()
                 Sampler.uninstall()
                 Sampler.found = [:]
             }
@@ -73,19 +69,6 @@ final class MotionCheck {
             log.log("motion done: \(check.rows.count) steps at \(rate) Hz")
             model.present(MotionResults(rows: check.rows, rate: rate, causes: causes), tall: true)
         }
-    }
-
-    /// Every motion once more done the way before this batch's changes (AB.oldWay): each change is kept only if its
-    /// steps measure better than here.
-    private func oldWay() async {
-        AB.oldWay = true
-        await Self.cycleTabs(model) // each tab drawn the old way, unmeasured
-        suffix = ", old way"
-        await all()
-        reset()
-        suffix = ""
-        AB.oldWay = false
-        await Self.cycleTabs(model)
     }
 
     /// Each tab shown once, unmeasured.
@@ -129,9 +112,9 @@ final class MotionCheck {
 
     /// One motion: what was late from the change until it settled.
     private func step(_ title: String, settle given: Double? = nil, ready: (() -> Void)? = nil, _ change: () -> Void) async {
-        let name = title + suffix
+        let name = title
         // As a finger does: what the button opens is readied as it's held, a tap's time before the tap (Readies).
-        if let ready, !AB.oldWay {
+        if let ready {
             ready()
             await Self.pause(Self.held)
         }

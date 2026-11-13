@@ -190,31 +190,12 @@ final class Sampler: Thread, @unchecked Sendable {
 enum AB {
     /// The launch's switches.
     private static let args = ProcessInfo.processInfo.arguments
-    /// Every move as long as Motion.travel, whatever its distance (before build 110).
-    static let fixedPace = args.contains("-ab-fixed")
-    /// Cards and screens move on iOS's ease-in-out (even steps) instead of the spring (a gentle start, then big steps).
-    static let evenCurve = args.contains("-ab-even-curve")
-    /// The workout's cards built as they scroll into view (Start workout spent ~165 ms in SwiftUI on 22 cards).
-    static let lazyCards = args.contains("-ab-lazy")
-    /// iOS's keyboard loaded once, out of sight, after launch, so the first field tapped doesn't wait for it (Keyboard
-    /// up 62 → 47 ms, down 37 → 18 ms on the iPhone 13); -ab-cold-keyboard measures without.
-    static let warmKeyboard = !args.contains("-ab-cold-keyboard")
     /// Card open, measuring only: raised and sunk surfaces as plain fills (their cost in a card's first frame).
     static let flatSurfaces = args.contains("-ab-flat")
-    /// Card open, measuring only: the workout's cards without their shared glide (matchedGeometryEffect).
-    static let noGlide = args.contains("-ab-no-glide")
-    /// Card open: every card's sets built once and kept, shut, so opening one only uncovers it (it took ~20 ms to build).
-    static let builtSets = args.contains("-ab-built-sets")
     /// Card open, measuring only: a card's sets without their rows (what the rows cost against the rest).
     static let noRows = args.contains("-ab-no-rows")
     /// Card open, measuring only: rows without their swipe and hold (a UIKit recognizer each).
     static let noSwipe = args.contains("-ab-no-swipe")
-    /// Card open, measuring only: a row's numbers without shrinking to fit (each measured at several sizes).
-    static let plainText = args.contains("-ab-plain-text")
-    /// The four tabs back in the app's own view tree (before build 83), to measure what keeping them there costs.
-    static let sharedTabs = args.contains("-ab-shared-tabs")
-    /// Cards without .geometryGroup() (before build 84), to measure what it saves.
-    static let noGeometryGroup = args.contains("-ab-no-geometry-group")
     /// Drawing costs, measuring only: no drop shadow on raised surfaces, no inner shadow in sunk ones, each surface
     /// flattened into one layer (drawingGroup).
     static let noShadow = args.contains("-ab-no-shadow")
@@ -225,21 +206,8 @@ enum AB {
     static let stillPages = args.contains("-still-pages")     // a screen's content shifting in
     static let stillRest = args.contains("-still-rest")
     static let stillTap = args.contains("-still-tap")         // a tap's change (Motion.tap): cards, rows, arranging
-    /// The workout's page as before build 97, one SwiftUI ScrollView, to measure against.
-    static let swiftUIList = args.contains("-ab-swiftui-list")
-    /// The workout's page as a UIKit list (CardList).
-    static let uikitList = !swiftUIList
-    /// That list's changes shown at once, without iOS animating the heights (what the animation costs there).
+    /// The workout's list (CardList): its changes shown at once, without iOS animating the heights (what the animation costs there).
     static let stillList = args.contains("-ab-still-list")
-    /// That list's cards drawn by UIKit (CardView), not SwiftUI.
-    static let uikitCard = !swiftUIList
-    /// Those cards changed in place (a card opened) update their own views and resize in the list's animation,
-    /// without a snapshot (the list's own update took ~12 ms of a card open on the iPhone 13).
-    static let directCards = args.contains("-ab-direct-cards")
-    /// Cards in view build what they open in idle turns, so a tap only shows it (building took ~7 ms of a first open).
-    static let prebuiltSets = !swiftUIList
-    /// The page as one scroll view placing every row itself (CardList.Placed), no collection view.
-    static let ownList = !swiftUIList
     /// Screens: their shift and fade start on the frame after the screen was built, not in the build's own update
     /// (the video showed a page's move begin with a jump and a stutter while its first frame took 30-70 ms).
     static let lateArrive = args.contains("-ab-late-arrive")
@@ -247,15 +215,9 @@ enum AB {
     /// screen's own content against what's around it).
     static let emptyPages = args.contains("-ab-empty-pages")
     static let emptySheets = args.contains("-ab-empty-sheets")
-    /// Each change of this batch done the way before it (the motion check's ", old way" pass), so each is kept only
-    /// if it measures better. Kept tabs are back to be measured fairly: 124's first pass alone timed each tab's first build.
-    nonisolated(unsafe) static var oldWay = false
     /// Measuring only: a screen's arrival only shifts (no fade), or only fades (no shift): which one the screen
     /// recording's stutter comes from.
     static let shiftOnly = args.contains("-ab-shift-only")
-    /// A card's line cross-fades as it opens or closes; -ab-card-morph also glides its name between its places.
-    static let cardFade = args.contains("-ab-card-fade")
-    static let cardMorph = !cardFade && !args.contains("-ab-card-instant") // the owner's pick (build 106)
     /// How many times as long every move of the app's own takes (iOS's own, as the keyboard's, don't change): -ab-pace
     /// 1.5 to judge a length by eye, -ab-slow (10) to see what jumps in a move.
     static let pace = number("-ab-pace") ?? (args.contains("-ab-slow") ? 10 : 1)

@@ -2,7 +2,7 @@ import SwiftUI
 import TrackCore
 import UIKit
 
-/// ExerciseCard drawn by UIKit (-ab-uikit-card): the same card, so opening one costs a few UIKit views instead of a
+/// ExerciseCard drawn by UIKit: the same card, so opening one costs a few UIKit views instead of a
 /// SwiftUI update (15-25 ms a card on the iPhone 13). Its surface follows its frame, so it grows with its row in the
 /// list's animation; what it opens is uncovered by its edge, what it closes is covered by it (the PWA's resize). Its
 /// line swaps at once.
@@ -77,10 +77,10 @@ final class CardView: UIView {
         card = next
         let fresh = previous?.exercise.id != next.exercise.id
         let toggled = fresh || previous?.open != next.open
-        // Opened or closed in the list's move: the line it shows and the one it hides cross-fade (-ab-card-fade), and
-        // the name also glides between its two places (-ab-card-morph). Swapped at once, the line read as a jump in
-        // the move's first frame (build 103, a real tap filmed).
-        let blend = !fresh && toggled && (AB.cardFade || AB.cardMorph) && !Motion.still
+        // Opened or closed in the list's move: the line it shows and the one it hides cross-fade, and the name glides
+        // between its two places (the owner's pick, build 106). Swapped at once, the line read as a jump in the move's
+        // first frame (build 103, a real tap filmed).
+        let blend = !fresh && toggled && !Motion.still
         if fresh { sets?.removeFromSuperview(); sets = nil }
         UIView.performWithoutAnimation {
             number.show("\(next.number)")
@@ -120,18 +120,16 @@ final class CardView: UIView {
         if toggled { UIView.performWithoutAnimation { place(bounds.width, apply: true) } } else { place(bounds.width, apply: true) }
         guard blend else { return }
         let (coming, going) = next.open ? (name, closedName) : (closedName, name)
-        if AB.cardMorph {
-            let start = Self.onto(coming, going, in: clip), end = Self.onto(going, coming, in: clip)
-            UIView.performWithoutAnimation { coming.transform = start }
-            coming.transform = .identity
-            going.transform = end
-        }
+        let start = Self.onto(coming, going, in: clip), end = Self.onto(going, coming, in: clip)
+        UIView.performWithoutAnimation { coming.transform = start }
+        coming.transform = .identity
+        going.transform = end
         // In the list's move (CardList's spring), so in step with the card's own height.
         closed.alpha = next.open ? 0 : 1
         heading.alpha = next.open ? 1 : 0
     }
 
-    /// Moves and scales `label` onto where `other` is drawn, their first lines' starts together (-ab-card-morph).
+    /// Moves and scales `label` onto where `other` is drawn, their first lines' starts together.
     private static func onto(_ label: Words, _ other: Words, in space: UIView) -> CGAffineTransform {
         let to = other.convert(other.bounds, to: space), from = label.convert(label.bounds, to: space)
         let scale = other.font.pointSize / label.font.pointSize
@@ -158,7 +156,7 @@ final class CardView: UIView {
         return row.convert(row.bounds, to: self)
     }
 
-    /// Closed and not yet built what it opens (-ab-prebuilt-sets).
+    /// Closed and not yet built what it opens (CardList.Placed builds it ahead).
     var needsSets: Bool { card?.open == false && sets == nil }
 
     /// What it opens, built while it's closed (laid out when it opens), so a tap only shows it.

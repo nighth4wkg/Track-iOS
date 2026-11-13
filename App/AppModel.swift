@@ -147,7 +147,7 @@ final class AppModel {
         if readyWorkout != nil { readyWorkout = nil }
     }
     func back() {
-        guard let left = pages.popLast(), !AB.oldWay else { return }
+        guard let left = pages.popLast() else { return }
         leftPage = left
         DispatchQueue.main.asyncAfter(deadline: .now() + Motion.settled) { [weak self] in
             if self?.leftPage == left { self?.leftPage = nil }

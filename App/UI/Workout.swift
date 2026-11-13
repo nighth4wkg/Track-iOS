@@ -32,20 +32,18 @@ struct WorkoutScreen: View {
             let previous: Session? = model.derived("previous \(splitId)") { _ in model.training.latestSession(of: splitId) }
             ScrollViewReader { proxy in
                 ZStack {
-                    if AB.uikitList {
-                        // To the screen's edge under the rest timer, as the PWA's page runs under its floating timer.
-                        // Kept while the cards are arranged, out of sight: made again on Done it cost ~30 ms (build 107).
-                        // The jump key rests while typing and while a done card hands over (its ✓, then the glide).
-                        CardList(rows: rows(active, expanded: expanded, current: current, previous: previous), model: model, dock: dock, frozen: arranging,
-                                 quiet: focus != nil || (here(following) ?? current) != current) {
-                            focus = nil
-                            Motion.tap { opened = nil; following = current }
-                            if let current { reveal(proxy, current, anchor: .top) }
-                        }
-                            .ignoresSafeArea(.container, edges: .bottom)
-                            .opacity(arranging ? 0 : 1).allowsHitTesting(!arranging).accessibilityHidden(arranging)
+                    // To the screen's edge under the rest timer, as the PWA's page runs under its floating timer.
+                    // Kept while the cards are arranged, out of sight: made again on Done it cost ~30 ms (build 107).
+                    // The jump key rests while typing and while a done card hands over (its ✓, then the glide).
+                    CardList(rows: rows(active, expanded: expanded, current: current, previous: previous), model: model, dock: dock, frozen: arranging,
+                             quiet: focus != nil || (here(following) ?? current) != current) {
+                        focus = nil
+                        Motion.tap { opened = nil; following = current }
+                        if let current { reveal(proxy, current, anchor: .top) }
                     }
-                    if !AB.uikitList || arranging {
+                        .ignoresSafeArea(.container, edges: .bottom)
+                        .opacity(arranging ? 0 : 1).allowsHitTesting(!arranging).accessibilityHidden(arranging)
+                    if arranging {
                         ScrollView { content(active, expanded: expanded, current: current, previous: previous).arrives(forward: true) }
                     }
                 }
@@ -122,11 +120,12 @@ struct WorkoutScreen: View {
     /// Glides the page to it (nil anchor: just enough), once the cards have their new heights.
     private func reveal(_ proxy: ScrollViewProxy, _ id: String, anchor: UnitPoint?) {
         DispatchQueue.main.async {
-            if AB.uikitList { CardList.reveal(id, top: anchor == .top) } else { Motion.tap { proxy.scrollTo(id, anchor: anchor) } }
+            CardList.reveal(id, top: anchor == .top)
         }
     }
 
-    /// The header, the progress bar, then the cards (or the list being arranged) and Add exercise.
+    /// While the cards are arranged: the header, the progress bar, then the list being arranged (the cards themselves
+    /// are CardList's rows).
     private func content(_ active: Session, expanded: String?, current: String?, previous: Session?) -> some View {
         let done = active.exercises.doneCount, planned = active.exercises.plannedCount
         let unit = model.training.settings.unit
@@ -135,14 +134,8 @@ struct WorkoutScreen: View {
             Bar(value: Double(done) / Double(max(1, planned)))
                 .padding(.top, Space.s3)
                 .accessibilityLabel("Workout completion").accessibilityValue("\(done) of \(planned) sets")
-            Group {
-                if arranging {
-                    arrangeList(active, current: current, previous: previous, unit: unit)
-                } else {
-                    cards(active, expanded: expanded, current: current, previous: previous, unit: unit)
-                }
-            }
-            .padding(.top, Space.s4)
+            arrangeList(active, current: current, previous: previous, unit: unit)
+                .padding(.top, Space.s4)
         }
         .padding(.horizontal, Space.s4).padding(.top, Space.s4).padding(.bottom, Space.s6)
         // The top with its padding: on the header, going up to Finish stopped 16 short of the page's top.
@@ -164,11 +157,7 @@ struct WorkoutScreen: View {
         var rows = [CardList.Row(id: Self.top, value: "\(active.name) \(done) \(planned)", view: column(heading, Space.s4, Space.s4 - Space.s1), pinned: true)]
         for (index, exercise) in active.exercises.enumerated() {
             let card = card(index, exercise, active, expanded: expanded, current: current, previous: previous, unit: unit)
-            if AB.uikitCard {
-                rows.append(CardList.Row(id: exercise.id, value: card, view: AnyView(EmptyView()), card: card))
-            } else {
-                rows.append(CardList.Row(id: exercise.id, value: card, view: column(card.equatable(), Space.s1, Space.s3 - Space.s1)))
-            }
+            rows.append(CardList.Row(id: exercise.id, value: card, view: AnyView(EmptyView()), card: card))
         }
         rows.append(CardList.Row(id: "add", value: 0, view: column(addExercise, Space.s1, Space.s6)))
         return rows
@@ -198,14 +187,6 @@ struct WorkoutScreen: View {
         }
     }
 
-    @ViewBuilder private func cards(_ active: Session, expanded: String?, current: String?, previous: Session?, unit: TrackCore.Settings.Unit) -> some View {
-        if AB.lazyCards {
-            LazyVStack(spacing: Space.s3) { cardList(active, expanded: expanded, current: current, previous: previous, unit: unit) }
-        } else {
-            VStack(spacing: Space.s3) { cardList(active, expanded: expanded, current: current, previous: previous, unit: unit) }
-        }
-    }
-
     private func card(_ index: Int, _ exercise: Exercise, _ active: Session, expanded: String?, current: String?, previous: Session?,
                       unit: TrackCore.Settings.Unit) -> ExerciseCard {
         let settings = model.training.settings
@@ -218,20 +199,6 @@ struct WorkoutScreen: View {
                             onOpen: { Motion.tap { opened = exercise.id } },
                             onOptions: { focus = nil; model.present(ExerciseOptions(exerciseId: exercise.id)) },
                             onArrange: active.exercises.count < 2 ? nil : { focus = nil; Motion.tap { opened = nil; arranging = true } })
-    }
-
-    @ViewBuilder private func cardList(_ active: Session, expanded: String?, current: String?, previous: Session?, unit: TrackCore.Settings.Unit) -> some View {
-        ForEach(Array(active.exercises.enumerated()), id: \.element.id) { index, exercise in
-            card(index, exercise, active, expanded: expanded, current: current, previous: previous, unit: unit)
-                .equatable()
-                // A card moving as another opens or closes moves as one piece: without it every text and surface in
-                // it got its own animated frame, each frame, on every card below the one that changed.
-                .geometryGroup(when: !AB.noGeometryGroup)
-                .id(exercise.id)
-                .matched(exercise.id, in: AB.noGlide ? nil : rows)
-                .transition(.row)
-        }
-        addExercise
     }
 
     private var addExercise: some View {
@@ -342,12 +309,7 @@ struct ExerciseCard: View, Equatable {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if open { heading.transition(.identity) } else { closed.transition(.identity) }
-            if AB.builtSets {
-                // Shut, it keeps its height for itself and lays out none, as the transition's leaving part does.
-                sets.fixedSize(horizontal: false, vertical: true).uncovered(open)
-                    .frame(height: open ? nil : 0, alignment: .top)
-                    .allowsHitTesting(open).accessibilityHidden(!open)
-            } else if open { sets.transition(.uncover) }
+            if open { sets.transition(.uncover) }
         }
         .pad()
         .raised()

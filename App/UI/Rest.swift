@@ -79,15 +79,11 @@ struct RestTimer: View {
     /// The ring running down beside the time left.
     private func ring(_ left: Double, _ total: Double, _ until: Int) -> some View {
         HStack(spacing: Space.s2) {
-            if AB.oldWay {
-                Ring(value: left / total, size: Rings.rest.size, stroke: Rings.rest.stroke, label: "") { EmptyView() }
-            } else {
-                ZStack {
-                    Circle().inset(by: Rings.rest.stroke / 2).stroke(Palette.well, lineWidth: Rings.rest.stroke)
-                    RestArc(until: until, total: total, left: left)
-                }
-                .frame(width: Rings.rest.size, height: Rings.rest.size)
+            ZStack {
+                Circle().inset(by: Rings.rest.stroke / 2).stroke(Palette.well, lineWidth: Rings.rest.stroke)
+                RestArc(until: until, total: total, left: left)
             }
+            .frame(width: Rings.rest.size, height: Rings.rest.size)
             Text(time(left)).type(.t20).monospacedDigit().foregroundStyle(Palette.text)
         }
         .accessibilityElement(children: .ignore)

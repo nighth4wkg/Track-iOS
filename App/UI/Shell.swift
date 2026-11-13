@@ -21,25 +21,17 @@ struct Shell: View {
         ZStack {
             ForEach(AppTab.allCases, id: \.self) { tab in
                 let shown = !covered && model.tab == tab
-                if AB.sharedTabs {
+                Stage(shown: shown, again: model.swapping ? .none : .left, keep: { true }) {
                     TabData(shown: shown, live: model.training) { page(tab) }
                         .environment(\.shown, shown)
-                        .opacity(shown ? 1 : 0)
-                        .allowsHitTesting(shown)
-                        .accessibilityHidden(!shown || behind)
-                } else {
-                    Stage(shown: shown, again: model.swapping ? .none : .left, keep: { !AB.oldWay }) {
-                        TabData(shown: shown, live: model.training) { page(tab) }
-                            .environment(\.shown, shown)
-                            .environment(model)
-                            .tint(Palette.accent)
-                            .contentTransition(.identity)
-                            .transaction { $0.disablesAnimations = true }
-                    }
-                    .ignoresSafeArea()
-                    .allowsHitTesting(shown)
-                    .accessibilityHidden(!shown || behind)
+                        .environment(model)
+                        .tint(Palette.accent)
+                        .contentTransition(.identity)
+                        .transaction { $0.disablesAnimations = true }
                 }
+                .ignoresSafeArea()
+                .allowsHitTesting(shown)
+                .accessibilityHidden(!shown || behind)
             }
             // The page being readied comes last, hidden: opened, it's the same view in the same place, so it only shows.
             // The one just gone back from is there, hidden, until the screen under it has come in (AppModel.back);

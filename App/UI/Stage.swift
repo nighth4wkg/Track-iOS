@@ -23,7 +23,7 @@ struct Stage<Content: View>: UIViewControllerRepresentable {
     var leaving = false
     /// A sheet's height: it comes up from just below the screen's edge, its own height away, not the screen's.
     var height: () -> CGFloat? = { nil }
-    /// Hidden, it stays in the window, only hidden (a tab; AB.oldWay takes it out, as before build 124): taken out and put back, a tab's first frame
+    /// Hidden, it stays in the window, only hidden (a tab, a page): taken out and put back, a tab's first frame
     /// was 15-42 ms of SwiftUI re-attaching the whole page (build 121-122), though nothing in it had changed.
     var keep: () -> Bool = { false }
     /// Given its content only as it's made (a sheet: what it holds never changes). Given it again as it opened and
@@ -48,7 +48,7 @@ struct Stage<Content: View>: UIViewControllerRepresentable {
         guard shown || holder.shown else { return }
         let start = CACurrentMediaTime(), was = holder.shown, ready = holder.built
         // Going away it keeps what it showed: drawn again as it went, the picker searched its whole library (build 117).
-        if !leaving, !once || AB.oldWay { holder.host.rootView = content }
+        if !leaving, !once { holder.host.rootView = content }
         holder.height = height
         let given = CACurrentMediaTime()
         // Built hidden (readied as its button was held), its first showing is still its first way in.
@@ -212,7 +212,7 @@ struct Covering<Content: View>: View {
         let _ = Sampler.note("covering \(shown ? "shown" : "hidden") body")
         // Kept in the window while hidden (a page under another, the workout kept for later): put back, it re-attached
         // all of itself first (the tabs' 15-42 ms: build 126 measured keeping them better).
-        Stage(shown: shown, first: .right, again: anew ? .right : model.swapping ? .none : .left, keep: { !AB.oldWay }) {
+        Stage(shown: shown, first: .right, again: anew ? .right : model.swapping ? .none : .left, keep: { true }) {
             Calm(model: model, live: shown) { content.environment(\.shown, shown) }
                 .onPreferenceChange(FloatingBar.self) { bar = $0 }
         }
@@ -239,9 +239,7 @@ struct Calm<Content: View>: View {
         // Only what's drawn below it (the training, the question SetRow closes the keyboard for, the workout's bench):
         // reading the pages, sheets and toast too, a page re-ran as it was left (Split back: its body 19 ms after the
         // tab showed, 129) and under each sheet or toast.
-        if live, AB.oldWay {
-            _ = (model.training, model.tab, model.pages, model.sheets.count, model.confirm?.id, model.toast?.id, model.workoutOpen, model.finished?.id, model.bench)
-        } else if live {
+        if live {
             _ = (model.training, model.confirm?.id, model.bench)
         }
         return content

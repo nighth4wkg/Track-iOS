@@ -71,7 +71,7 @@ struct SessionScreen: View {
                 }
             }
             .type(.t14)
-            if editing || AB.oldWay {
+            if editing {
                 TextField("", text: $note, prompt: Text(prompt).foregroundStyle(Palette.placeholder), axis: .vertical)
                     .autocorrectionDisabled() // as every field (Field): no suggestion bar to build
                     .type(.t14).foregroundStyle(Palette.text).lineLimit(2...6)
@@ -92,7 +92,7 @@ struct SessionScreen: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .raised()
         .contentShape(Rectangle())
-        .onTapGesture { if editing || AB.oldWay { typing = true } else { editing = true } }
+        .onTapGesture { if editing { typing = true } else { editing = true } }
     }
 
     private var prompt: String { "How did it go?" }

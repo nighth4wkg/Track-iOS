@@ -47,7 +47,7 @@ struct TrackApp: App {
                 // The next turn, once the first screen has been handed over: what launching took, for the motion check.
                 DispatchQueue.main.async { MotionCheck.launch = FrameLog.sinceLaunch() }
                 if MotionCheck.onLaunch { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MotionCheck.run(model) } }
-                if AB.warmKeyboard { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Self.warmKeyboard(model) } }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Self.warmKeyboard(model) }
             }
             // The rest Live Activity: back to the workout in progress.
             .onOpenURL { url in if url.host == "workout", model.training.active != nil { model.workoutOpen = true } }

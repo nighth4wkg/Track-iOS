@@ -228,19 +228,15 @@ struct QuestList: View {
         SheetFrame(title: "Achievements") {
             Text("\(awards.count) of \(Quest.all.count) completed. Achievement XP is paid once, outside the \(Experience.dailyCap) XP daily training limit.")
                 .type(.t14).foregroundStyle(Palette.muted).padding(.top, Space.s2)
-            Group { if AB.oldWay {
-                RowCard { ForEach(Quest.all) { row($0, awards[$0.id], sessions) } }
-            } else {
-                // Only the rows on screen are built (all 24 cost the sheet's first frames ~45 ms: build 124).
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(Quest.all.enumerated()), id: \.element.id) { index, quest in
-                        row(quest, awards[quest.id], sessions)
-                            .overlay(alignment: .top) { if index > 0 { Palette.line.frame(height: Size.hairline) } }
-                    }
+            // Only the rows on screen are built (all 24 cost the sheet's first frames ~45 ms: build 124).
+            LazyVStack(spacing: 0) {
+                ForEach(Array(Quest.all.enumerated()), id: \.element.id) { index, quest in
+                    row(quest, awards[quest.id], sessions)
+                        .overlay(alignment: .top) { if index > 0 { Palette.line.frame(height: Size.hairline) } }
                 }
-                .clipShape(Corner.card.shape)
-                .raised()
-            } }
+            }
+            .clipShape(Corner.card.shape)
+            .raised()
             .padding(.top, Space.s4)
         }
     }

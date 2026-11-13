@@ -162,9 +162,8 @@ enum Motion {
     static var pace: Double { AB.pace * picked(UserDefaults.standard.object(forKey: speedKey) as? Double) }
     /// How long a move of `distance` points takes at the app's pace, at the screen's rate: no shorter than `normal`
     /// (a small move still eases), no longer than `travel`: nothing a tap moves takes longer than a page coming in (owner,
-    /// 2026-11-09: "some is fast some is slow"; a long move took up to 0.8 s, as the PWA). -ab-fixed: as long as `travel`.
+    /// 2026-11-09: "some is fast some is slow"; a long move took up to 0.8 s, as the PWA).
     static func length(_ distance: CGFloat) -> Double {
-        guard !AB.fixedPace else { return travel }
         // iOS's spring without bounce over d seconds peaks at 2π/(e·d) of its distance a second.
         let even = Double(abs(distance)) * 2 * .pi / (exp(1) * step * min(Refresh.rate, paceRate))
         return min(max(even * pace / speed, normal), travel)
@@ -229,8 +228,6 @@ extension View {
     func pops(when trigger: Bool) -> some View { modifier(Pop(on: trigger)) }
     /// The part that pops when what holds it comes in by `.pop`.
     func popsIn() -> some View { modifier(PopsIn()) }
-    /// `.uncover` for a part that stays built: shown, or cut away to nothing from below.
-    func uncovered(_ open: Bool) -> some View { clipShape(Uncover.Cut(open: open ? 1 : 0)) }
 
     /// A part of a screen that comes in a step at a time (the recap, the first screen; the PWA's .celebrate and
     /// .arrive): up from Space.s6 and faded as it shows, `order` half a --motion-fast after the one before.
@@ -510,7 +507,7 @@ private struct Readies: ViewModifier {
     @Environment(AppModel.self) private var model: AppModel?
     let on: Bool
     func body(content: Content) -> some View {
-        if let ready, let model, !AB.oldWay {
+        if let ready, let model {
             content.onChange(of: on) { _, now in
                 // The tap runs as the finger lifts, in the same pass: by the next one what wasn't opened is unused.
                 if now { ready() } else { DispatchQueue.main.async { model.unready() } }

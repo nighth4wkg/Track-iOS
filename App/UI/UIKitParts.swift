@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// Theme's pieces for UIKit views (the workout's cards, -ab-uikit-card): the same tokens drawn by Core Animation, so a
+// Theme's pieces for UIKit views (the workout's cards): the same tokens drawn by Core Animation, so a
 // card that grows in a UIKit animation is resized by iOS's render server, with no SwiftUI update per change.
 
 extension UIColor {
@@ -441,11 +441,7 @@ enum Moves {
         return length
     }
 
-    @MainActor private static func move(_ length: Double, _ change: @escaping () -> Void) {
-        guard AB.evenCurve, !Motion.still else { return spring(length, change) }
-        Refresh.hold(length)
-        UIView.animate(withDuration: length, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState, .curveEaseInOut], animations: change)
-    }
+    @MainActor private static func move(_ length: Double, _ change: @escaping () -> Void) { spring(length, change) }
 
     @MainActor private static func spring(_ length: Double, _ change: @escaping () -> Void, completion: ((Bool) -> Void)? = nil) {
         // Reduce Motion, here for every move: a caller without its own check moved (a card resized by typing).
