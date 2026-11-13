@@ -275,11 +275,9 @@ private extension View {
     }
 }
 
-/// One exercise (the PWA's card). Closed: its number, name and "1 of 3 sets · last 60×8", tapped to open. Open: its
-/// name over its muscle and rest, ⋯ for its options (swipe the name left and ⋯ becomes a red ✕ that removes it, with
-/// Undo), the Set · Last · kg · Reps · RIR · Done columns, a row per set and Add set.
-struct ExerciseCard: View, Equatable {
-    @Environment(AppModel.self) private var model
+/// One exercise's card (CardView draws it): what it shows and what its taps do. Closed: its number, name and "1 of 3
+/// sets · last 60×8". Open: its name over its muscle and rest, ⋯ for its options, a row per set and Add set.
+struct ExerciseCard: Equatable {
     let exercise: Exercise
     let number: Int
     /// The exercise the workout is on: its number is green, as the next set's is (the PWA's .tile.green).
@@ -300,97 +298,6 @@ struct ExerciseCard: View, Equatable {
     let onOptions: () -> Void
     /// Holding the closed card arranges the exercises, as an iPhone list's row (nil: only one exercise).
     let onArrange: (() -> Void)?
-    @State private var armed = false
-    /// The hold that just arranged: its lift isn't a tap.
-    @State private var held = false
-
-    /// One card either way (the PWA's resize): its line swaps at once, and what's under it is uncovered as the edge
-    /// grows, or closed over as it shrinks. Nothing fades: the two lines crossing showed the name twice (owner, build 71).
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if open { heading.transition(.identity) } else { closed.transition(.identity) }
-            if open { sets.transition(.uncover) }
-        }
-        .pad()
-        .raised()
-        .opacity(pressed ? Press.dim : 1)
-        .onChange(of: open) { if !open { armed = false } }
-    }
-
-    @State private var pressed = false
-
-    private var closed: some View {
-        Button { if held { held = false } else { onOpen() } } label: {
-            HStack(spacing: Space.s3) {
-                Self.number(number, current: current)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(exercise.name).type(.t16).foregroundStyle(Palette.text).multilineTextAlignment(.leading)
-                    Text(Self.detail(exercise, last: last, unit)).type(.t14).monospacedDigit().foregroundStyle(Palette.muted)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Icon.down.image(IconSize.medium).foregroundStyle(Palette.muted)
-            }
-            .contentShape(Rectangle())
-        }
-        // The whole card darkens when pressed, as a card button does (CardStyle), though its edge is outside the button.
-        .buttonStyle(Press { pressed = $0 })
-        .simultaneousGesture(LongPressGesture(minimumDuration: SwipeToArm.hold).onEnded { _ in
-            guard let onArrange else { return }
-            held = true
-            onArrange()
-        }, isEnabled: onArrange != nil)
-        .sensoryFeedback(.impact(weight: .medium), trigger: held) { _, now in now }
-        .accessibilityValue("Closed")
-        .accessibilityAction(named: "Arrange exercises") { onArrange?() }
-    }
-
-    private var heading: some View {
-        HStack(spacing: Space.s3) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(exercise.name).type(.t20).foregroundStyle(Palette.text)
-                Text(muscle + dot + "Rest \(clock(restSeconds))").type(.t14).foregroundStyle(Palette.muted)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .onTapGesture { if armed { armed = false } }
-            if armed {
-                RoundButton(icon: .close, label: "Remove \(exercise.name)", tint: Palette.danger) { armed = false; model.removeExercise(exercise) }
-            } else {
-                RoundButton(icon: .more, label: "\(exercise.name) options", action: onOptions)
-            }
-        }
-        .swipeToArm($armed)
-    }
-
-    private var sets: some View {
-        let labels = exercise.setLabels
-        let next = exercise.sets.firstIndex { !$0.done }
-        return VStack(alignment: .leading, spacing: 0) {
-            SetColumns {
-                Text("Set"); Text("Last"); Text(unit.rawValue); Text("Reps"); Text("RIR"); Text("Done")
-            }
-            .type(.t12).foregroundStyle(Palette.muted)
-            .padding(.top, Space.s4)
-            .accessibilityHidden(true)
-            VStack(spacing: Space.s2) {
-                ForEach(AB.noRows ? [] : Array(exercise.sets.enumerated()), id: \.element.id) { index, set in
-                    SetRow(exercise: exercise, set: set, label: labels[index], next: index == next, unit: unit, autoLog: autoLog, bests: bests,
-                           last: last.flatMap { $0.sets.indices.contains(index) ? $0.sets[index] : nil },
-                           focus: focus,
-                           focused: focusHere.flatMap { $0.hasPrefix("\(set.id).") ? String($0.dropFirst(set.id.count + 1)) : nil })
-                        .id(set.id) // what the keyboard scrolls to (SetKeyboard)
-                        .transition(.row)
-                }
-            }
-            .padding(.top, Space.s2)
-            Button { model.update { $0.updateActive(exercise: exercise.id) { $0 = $0.addingSet() } } } label: {
-                Label { Text("Add set") } icon: { Icon.plus.image(IconSize.medium) }
-            }
-            .buttonStyle(SecondaryStyle())
-            .disabled(exercise.sets.count >= Limits.sets)
-            .padding(.top, Space.s4)
-        }
-    }
 
     /// Saving a set redraws only its card, not every card in the workout (the keyboard focus updates each by itself).
     static func == (a: Self, b: Self) -> Bool {
@@ -414,18 +321,5 @@ struct ExerciseCard: View, Equatable {
     static func lastText(_ set: TrainingSet?, _ unit: TrackCore.Settings.Unit) -> String {
         guard let set, set.isValid, let kg = set.kg, let reps = set.reps else { return "–" }
         return "\(TrainingSet.display(kg: kg, unit: unit))×\(reps)"
-    }
-}
-
-/// The set grid's six columns (the PWA's .sets): each as wide as a cell at most, spread across the card.
-struct SetColumns<Content: View>: View {
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        HStack(spacing: Space.s1) {
-            Group(subviews: content) { cells in
-                ForEach(cells) { cell in cell.frame(maxWidth: Size.cell).frame(maxWidth: .infinity) }
-            }
-        }
     }
 }

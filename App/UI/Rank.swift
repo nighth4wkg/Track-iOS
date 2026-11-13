@@ -267,7 +267,7 @@ struct BodyweightForm: View {
     @Environment(AppModel.self) private var model
     @Environment(\.closeSheet) private var close
     let closes: Bool
-    /// Filled from the first frame (SetRow's init says why).
+    /// Filled from the first frame (SetRowView's init says why).
     @State private var text: String
     init(closes: Bool, settings: TrackCore.Settings) {
         self.closes = closes

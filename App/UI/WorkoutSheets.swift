@@ -33,7 +33,7 @@ struct WorkoutOptions: View {
 struct RenameWorkout: View {
     @Environment(AppModel.self) private var model
     @Environment(\.closeSheet) private var close
-    /// Filled from the first frame (SetRow's init says why).
+    /// Filled from the first frame (SetRowView's init says why).
     @State private var name: String
     init(name: String) { _name = State(initialValue: name) }
 

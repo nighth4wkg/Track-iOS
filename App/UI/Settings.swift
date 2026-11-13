@@ -290,7 +290,7 @@ struct MotionList: View {
 struct CustomRest: View {
     @Environment(AppModel.self) private var model
     @Environment(\.closeSheet) private var close
-    /// Filled from the first frame (SetRow's init says why).
+    /// Filled from the first frame (SetRowView's init says why).
     @State private var minutes: String
     @State private var secs: String
     init(seconds: Int) { (_minutes, _secs) = (State(initialValue: String(seconds / 60)), State(initialValue: String(seconds % 60))) }

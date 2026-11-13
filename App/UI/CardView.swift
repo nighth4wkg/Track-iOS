@@ -369,8 +369,11 @@ private final class SetsView: UIView {
     }
 }
 
-/// SetRow drawn by UIKit: its number (green on the next to do), last time's numbers, kg · reps · RIR, and ✓. Typing,
-/// saving and swiping work as SetRow's (its comments say why).
+/// A set (the PWA's row): its number (green on the next to do), last time's numbers, kg · reps · RIR, and ✓. In
+/// auto mode, changing a number logs the set. Swipe left and ✓ becomes a red ✕ that deletes it (Undo). A new heaviest
+/// set says what it beat under the row.
+/// What you type shows at once (✓, errors) and is saved when you pause, leave the row or tap ✓, so typing never waits
+/// on the whole workout redrawing.
 final class SetRowView: UIView {
     struct Input {
         let exercise: Exercise
@@ -388,8 +391,13 @@ final class SetRowView: UIView {
     private var state: Input?
     private weak var model: AppModel?
     private var weight = "", reps = "", rir = ""
+    /// Auto mode logs the set once a key is pressed in its RIR, even the same number again. Tapping into the RIR, or a
+    /// RIR only carried over, doesn't count.
     private var rirTyped = false
     private var pending: Task<Void, Never>?
+    /// Typing saves once the keys pause this long, not on every key.
+    static let typingPause = Duration.milliseconds(400)
+    /// The field just tapped: its first keystroke replaces it (key).
     private var replacing: String?
     private var done = false, best = false
     private var arming: Arming?
@@ -410,6 +418,8 @@ final class SetRowView: UIView {
 
     init(set: TrainingSet, unit: TrackCore.Settings.Unit) {
         super.init(frame: .zero)
+        // The numbers from the first frame: filled in on appear, they came a frame after the row and sat still while
+        // the rest of it slid in (a field filled on appear anywhere does that, so none is).
         show(set, unit)
         tile.addSubview(label)
         addSubview(tile)
@@ -441,6 +451,7 @@ final class SetRowView: UIView {
         addSubview(bestWords)
         arming = Arming(self) { [weak self] _ in self?.render() }
         NotificationCenter.default.addObserver(self, selector: #selector(typedKey), name: KeyInput.typed, object: nil)
+        // Leaving the app saves a number still waiting on its pause.
         NotificationCenter.default.addObserver(self, selector: #selector(leaving), name: UIApplication.willResignActiveNotification, object: nil)
     }
 
@@ -452,6 +463,7 @@ final class SetRowView: UIView {
         state = next
         if let was, was.set != next.set || was.unit != next.unit { load() }
         if let was, was.focused != next.focused {
+            // Leaving the row saves it straight away; tapping a number arms it, so the first keystroke replaces it.
             if was.focused != nil, next.focused == nil { flush() }
             if let now = next.focused { replacing = now }
         }
@@ -534,7 +546,7 @@ final class SetRowView: UIView {
     var onResize: (() -> Void)?
     private var wasArmed = false, errorShown = false
 
-    /// SetColumns: six columns, each as wide as a cell at most, in the middle of an equal share of the row.
+    /// The set grid (the PWA's .sets): six columns, each as wide as a cell at most, in the middle of an equal share of the row.
     static func columns(_ width: CGFloat, y: CGFloat, height: CGFloat) -> [CGRect] {
         let share = (width - Space.s1 * 5) / 6, cell = min(Size.cell, share)
         return (0..<6).map { CGRect(x: CGFloat($0) * (share + Space.s1) + (share - cell) / 2, y: y, width: cell, height: height) }
@@ -592,19 +604,22 @@ final class SetRowView: UIView {
 
     @objc private func leaving() { if pending != nil { flush() } }
 
-    // MARK: SetRow's typing and saving, unchanged
+    // MARK: Typing and saving
 
     private func typedInto(_ id: String) {
         guard let state else { return }
         if id == "rir" { rirTyped = true }
         pending?.cancel()
+        // A RIR no key can lengthen (any digit, 0 too: RIR stops at 9) logs the set now: the pause only held up the rest and move-on.
         if id == "rir", state.autoLog, let n = Int(rir), n == 0 || n * 10 > Limits.rir { flush(); return }
         pending = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: SetRow.typingPause)
+            try? await Task.sleep(for: Self.typingPause)
             if !Task.isCancelled { self?.flush() }
         }
     }
 
+    /// A key typed into a field here: a digit (or, in the weight, the decimal point), or nil for delete. As the
+    /// website selects a number on focus, the first key after arriving in a field replaces it (deleting clears it).
     private func key(_ field: String, _ text: String?) {
         let allowed = field == "kg" ? "0123456789.," : "0123456789"
         if let text, text.isEmpty || !text.allSatisfy({ allowed.contains($0) }) { return }
@@ -623,6 +638,7 @@ final class SetRowView: UIView {
         model?.removeSet(state.set.id, in: state.exercise.id)
     }
 
+    /// Shows the set's numbers, unless they already read the same (so typing "62." isn't rewritten to "62").
     private func load() {
         guard let state else { return }
         let unit = state.unit, set = state.set
@@ -632,6 +648,8 @@ final class SetRowView: UIView {
         if TrainingSet.wholeNumber(rir) != set.rir { rir = shown.2 }
     }
 
+    /// The set as typed so far. Fields that still read as the set's own numbers (just shown, or carried over from
+    /// last time) are not an edit, so suggestions stay unlogged until changed, ticked or their RIR typed.
     private var typed: TrainingSet {
         guard let state else { return TrainingSet() }
         let unit = state.unit, set = state.set, autoLog = state.autoLog
@@ -640,9 +658,13 @@ final class SetRowView: UIView {
         return set.edited(weight: weight, reps: reps, rir: rir, unit: unit, autoLog: autoLog && rirTyped)
     }
 
+    /// Saves what was typed now (a pause, leaving the row, the ✓, the row going away). Numbers out of range stay as
+    /// typed, with their error, and aren't saved: saving would drop them and clear the field.
     func flush() { pending?.cancel(); pending = nil; if !invalid { save(typed) } }
     private var invalid: Bool { state.map { TrainingSet.inputError(weight: weight, reps: reps, rir: rir, unit: $0.unit) != nil } ?? true }
 
+    /// The ✓ answers what you see: it logs the typed numbers, or un-logs a set that just logged itself (and then
+    /// it stays un-logged until its RIR is typed again). An invalid number does nothing: its error says why.
     private func tapCheck() {
         guard let state, !invalid else { return }
         flush()
@@ -654,6 +676,7 @@ final class SetRowView: UIView {
         guard let state, next != state.set else { return }
         let started = next.done && !state.set.done
         let exerciseId = state.exercise.id, setId = state.set.id
+        // Typed, so it shows at once; a set it logs moves as a tap's ✓ does (its pop, a new best, the move on).
         model?.update(moving: started) { training in
             training.updateActive(exercise: exerciseId) { exercise in
                 if let index = exercise.sets.firstIndex(where: { $0.id == setId }) { exercise.sets[index] = next }

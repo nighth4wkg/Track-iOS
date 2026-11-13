@@ -195,12 +195,7 @@ extension AnyTransition {
     /// strength from the first frame it read as a curtain over the cards still sliding), by a clip on the row alone (the PWA's lesson: a box moved
     /// one way and its contents the other ran out of step). Its edge never passes the top of the row gliding by, so
     /// its text never shows over that row's.
-    static let row = uncover.combined(with: .opacity)
-    /// The uncover alone, at full strength: what a card opens under its line (the PWA's resize fades nothing).
-    static let uncover = AnyTransition(Uncover())
-    /// Something that comes in because it just happened (a new best's note): its part marked `popsIn()` pops as it
-    /// arrives. Shown with what holds it (a card opened), it shows as it is.
-    static let pop = AnyTransition(PopIn())
+    static let row = AnyTransition(Uncover()).combined(with: .opacity)
     /// A filtered list's rows (the PWA's swap): what leaves fades out first, then what's new rises in, so no two rows
     /// ever pass through each other. A row that stays on its spot (the same id) stays as it is.
     @MainActor static var swap: AnyTransition {
@@ -226,8 +221,6 @@ extension View {
     /// Something that just happened (a set done, a new best, an exercise picked) swells a little and settles, each time
     /// `trigger` turns true (the PWA's pop: from --pop-from, over to --pop-over).
     func pops(when trigger: Bool) -> some View { modifier(Pop(on: trigger)) }
-    /// The part that pops when what holds it comes in by `.pop`.
-    func popsIn() -> some View { modifier(PopsIn()) }
 
     /// A part of a screen that comes in a step at a time (the recap, the first screen; the PWA's .celebrate and
     /// .arrive): up from Space.s6 and faded as it shows, `order` half a --motion-fast after the one before.
@@ -256,24 +249,6 @@ private struct Uncover: Transition {
             return Path(CGRect(x: rect.minX - shadow, y: rect.minY - shadow, width: rect.width + shadow * 2, height: height))
         }
     }
-}
-
-/// `.pop`: tells what it holds when it has just come in (false while it's coming, true once there).
-private struct PopIn: Transition {
-    func body(content: Content, phase: TransitionPhase) -> some View {
-        content.environment(\.arrived, phase.isIdentity)
-    }
-}
-
-private struct PopsIn: ViewModifier {
-    @Environment(\.arrived) private var arrived
-
-    func body(content: Content) -> some View { content.pops(when: arrived) }
-}
-
-extension EnvironmentValues {
-    /// Set by `.pop`; true everywhere else, so nothing pops that didn't just come in.
-    @Entry var arrived = true
 }
 
 private struct Rise: ViewModifier {

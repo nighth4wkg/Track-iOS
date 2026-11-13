@@ -236,7 +236,7 @@ struct Calm<Content: View>: View {
 
     var body: some View {
         Sampler.note("calm \(live ? "live" : "hidden")")
-        // Only what's drawn below it (the training, the question SetRow closes the keyboard for, the workout's bench):
+        // Only what's drawn below it (the training, the question SetKeyboard closes the keyboard for, the workout's bench):
         // reading the pages, sheets and toast too, a page re-ran as it was left (Split back: its body 19 ms after the
         // tab showed, 129) and under each sheet or toast.
         if live {
