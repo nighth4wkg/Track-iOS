@@ -10,7 +10,7 @@ final class TrackTour: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = true
-        app.launchArguments = ["-track.storageMode", "local"]
+        app.launchArguments = ["-track.storageMode", "local", "-dryRun"]
         app.launchEnvironment["TRACK_SEED"] = ProcessInfo.processInfo.environment["TRACK_SEED"]
         app.launch()
     }
@@ -93,7 +93,7 @@ final class TrackTour: XCTestCase {
         var settings = seed["settings"] as? [String: Any] ?? [:]
         settings["unit"] = "lb"; settings["bodyweight"] = NSNull()
         seed["settings"] = settings
-        app.launchArguments = []
+        app.launchArguments = ["-dryRun"]
         app.launchEnvironment["TRACK_SEED"] = String(data: try! JSONSerialization.data(withJSONObject: seed), encoding: .utf8)
         app.launch()
         snap("welcome", after: 1)

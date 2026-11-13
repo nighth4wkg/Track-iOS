@@ -178,8 +178,8 @@ final class AppModel {
     @ObservationIgnored private var memo: [String: (stamp: AnyHashable, value: Any)] = [:]
     @ObservationIgnored private var memoSessions: [Session] = []
     private static let modeKey = "track.storageMode"
-    /// -dryRun (testing on a phone with real data): changes stay in memory and nothing is saved; the rest alert and
-    /// Live Activity still run (they hold no data, so they can be checked).
+    /// -dryRun (testing on a phone with real data, and the UI tests' TRACK_SEED): changes stay in memory and nothing
+    /// is saved; the rest alert and Live Activity still run (they hold no data, so they can be checked).
     static let dryRun = ProcessInfo.processInfo.arguments.contains("-dryRun")
 
     init(file: TrainingFile? = try? TrainingFile.standard()) {
