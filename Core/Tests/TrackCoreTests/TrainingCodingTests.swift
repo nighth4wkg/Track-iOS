@@ -43,6 +43,16 @@ final class TrainingCodingTests: XCTestCase {
         XCTAssertFalse(json.contains("\"editedAt\""))
     }
 
+    func testAnImportedWorkoutKeepsWhereItCameFrom() throws {
+        let json = #"{"id":"w","name":"Push","exercises":[],"splitId":"s","startedAt":1,"finishedAt":2,"from":"Hevy"}"#
+        let session = try JSONDecoder().decode(Session.self, from: Data(json.utf8))
+        XCTAssertEqual(session.from, "Hevy")
+        let written = try JSONSerialization.jsonObject(with: JSONEncoder().encode(session)) as! NSDictionary
+        XCTAssertEqual(written, try JSONSerialization.jsonObject(with: Data(json.utf8)) as! NSDictionary)
+        let own = try XCTUnwrap(String(data: JSONEncoder().encode(Session(name: "Push", exercises: [], splitId: "s", startedAt: 1)), encoding: .utf8))
+        XCTAssertFalse(own.contains("\"from\""), "a workout logged here carries no from")
+    }
+
     func testOlderCopiesWithoutQuestVersionReadAsZero() throws {
         let json = #"{"version":1,"splits":[],"sessions":[],"active":null,"restUntil":null,"settings":{"unit":"kg","weeklyGoal":3,"restSeconds":90,"theme":"system"}}"#
         XCTAssertEqual(try TrainingFile.decode(Data(json.utf8)).questVersion, 0)

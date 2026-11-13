@@ -84,13 +84,16 @@ public struct Session: Codable, Equatable, Identifiable, Sendable {
     public var xpBonus: Int?
     public var questAwards: [QuestAward]?
     public var notes: String?
+    /// The app a workout was imported from ("Strong", "Hevy"), so the website can remove that import as a whole. Kept as
+    /// text: a name a newer website adds still reads.
+    public var from: String?
 
     public init(id: String = newID(), name: String, exercises: [Exercise], splitId: String, startedAt: Int, finishedAt: Int? = nil) {
         self.id = id; self.name = name; self.exercises = exercises; self.splitId = splitId
         self.startedAt = startedAt; self.finishedAt = finishedAt
     }
 
-    // finishedAt is always written (null while active); the award and note fields only when present.
+    // finishedAt is always written (null while active); the award, note and import fields only when present.
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id)
@@ -104,6 +107,7 @@ public struct Session: Codable, Equatable, Identifiable, Sendable {
         try c.encodeIfPresent(xpBonus, forKey: .xpBonus)
         try c.encodeIfPresent(questAwards, forKey: .questAwards)
         try c.encodeIfPresent(notes, forKey: .notes)
+        try c.encodeIfPresent(from, forKey: .from)
     }
 }
 
