@@ -40,7 +40,7 @@ final class TrainingCodingTests: XCTestCase {
         XCTAssertTrue(json.contains("\"finishedAt\":null"))
         XCTAssertTrue(json.contains("\"kg\":null"))
         XCTAssertFalse(json.contains("\"side\""), "two-sided sets carry no side")
-        XCTAssertFalse(json.contains("\"editedAt\""))
+        for key in ["editedAt", "was", "keptFrom", "suggest", "adapt", "steps"] { XCTAssertFalse(json.contains("\"\(key)\""), "\(key) is written only when set") }
     }
 
     func testAnImportedWorkoutKeepsWhereItCameFrom() throws {
@@ -51,24 +51,6 @@ final class TrainingCodingTests: XCTestCase {
         XCTAssertEqual(written, try JSONSerialization.jsonObject(with: Data(json.utf8)) as! NSDictionary)
         let own = try XCTUnwrap(String(data: JSONEncoder().encode(Session(name: "Push", exercises: [], splitId: "s", startedAt: 1)), encoding: .utf8))
         XCTAssertFalse(own.contains("\"from\""), "a workout logged here carries no from")
-    }
-
-    func testTheWebsitesNewerFieldsComeBackAsWritten() throws {
-        var training = try TrainingFile.decode(fixture())
-        training.sessions[0].exercises[0].was = "Bench press"
-        training.settings.suggest = true
-        training.settings.adapt = false
-        training.settings.steps = ["bench press": 2.5]
-        let json = try TrainingFile.encode(training)
-        let back = try TrainingFile.decode(json)
-        XCTAssertEqual(back, training)
-        XCTAssertTrue(back.isValid)
-        let object = try JSONSerialization.jsonObject(with: json) as! [String: Any]
-        let settings = object["settings"] as! NSDictionary
-        XCTAssertEqual(settings["steps"] as? NSDictionary, ["bench press": 2.5] as NSDictionary)
-        XCTAssertEqual(settings["adapt"] as? Bool, false)
-        let own = try XCTUnwrap(String(data: TrainingFile.encode(Training()), encoding: .utf8))
-        for key in ["was", "suggest", "adapt", "steps"] { XCTAssertFalse(own.contains("\"\(key)\""), "\(key) is written only when set") }
     }
 
     func testOlderCopiesWithoutQuestVersionReadAsZero() throws {

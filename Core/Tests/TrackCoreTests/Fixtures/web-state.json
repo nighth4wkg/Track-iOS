@@ -519,7 +519,17 @@
    ],
    "splitId": "full",
    "startedAt": 1790762300000,
-   "finishedAt": 1790766000000
+   "finishedAt": 1790766000000,
+   "xpEarned": 55,
+   "xpBase": 50,
+   "xpBonus": 5,
+   "questAwards": [
+    {
+     "questId": "first-session",
+     "earnedAt": 1790766000000,
+     "xp": 20
+    }
+   ]
   },
   {
    "id": "x21",
@@ -636,7 +646,8 @@
    ],
    "splitId": "upper",
    "startedAt": 1790589500000,
-   "finishedAt": 1790593200000
+   "finishedAt": 1790593200000,
+   "from": "Strong"
   },
   {
    "id": "x20",
@@ -3293,6 +3304,7 @@
    {
     "id": "ax",
     "name": "Bench Press",
+    "was": "Incline Bench Press",
     "sets": [
      {
       "id": "as1",
@@ -3300,6 +3312,20 @@
       "reps": null,
       "rir": null,
       "done": false
+     }
+    ]
+   },
+   {
+    "id": "kept0",
+    "name": "Incline Bench Press",
+    "keptFrom": "ax",
+    "sets": [
+     {
+      "id": "kept0s0",
+      "kg": 60,
+      "reps": 8,
+      "rir": 2,
+      "done": true
      }
     ]
    }
@@ -3314,7 +3340,15 @@
   "restSeconds": 90,
   "theme": "dark",
   "bodyweight": 72,
-  "logSets": "manual"
+  "logSets": "manual",
+  "lifts": {
+   "bench press": "bench-press"
+  },
+  "suggest": true,
+  "adapt": false,
+  "steps": {
+   "bench press": 2.5
+  }
  },
  "restUntil": null,
  "editedAt": 1790900000000

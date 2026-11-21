@@ -51,6 +51,8 @@ public struct Exercise: Codable, Equatable, Identifiable, Sendable {
     public var sets: [TrainingSet]
     /// The website's: swapped in for today only, the name its split keeps. Kept as read; nothing here reads it yet.
     public var was: String?
+    /// The website's: sets done before a swap, kept under their real name: the id of the exercise it was swapped out of.
+    public var keptFrom: String?
 
     public init(id: String = newID(), name: String, sets: [TrainingSet]) {
         self.id = id; self.name = name; self.sets = sets
