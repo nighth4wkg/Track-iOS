@@ -20,9 +20,11 @@ public struct Improvement: Equatable, Sendable {
     public let after: Evidence
 }
 
-/// Exercise names compare without case or extra spaces.
+/// One exercise however it's written ("Pull-up", "Pull up", "pullup"): the key its history is matched by. A name with no
+/// letters or digits keeps its own text, so such names don't all share one empty key.
 public func exerciseKey(_ name: String) -> String {
-    name.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+    let key = LiftTable.nameKey(name).replacingOccurrences(of: " ", with: "")
+    return key.isEmpty ? name.trimmingCharacters(in: .whitespacesAndNewlines) : key
 }
 
 extension Array where Element == Session {

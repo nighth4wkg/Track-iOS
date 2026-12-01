@@ -15,6 +15,8 @@ public struct Lift: Decodable, Sendable {
     public let perSide: Bool?
     /// The movement only exists on a machine or cable.
     let machine: Bool?
+    /// A cable movement: one side counts as a weight held in the hand does, not as a machine's.
+    let cable: Bool?
     /// Only when the name says that equipment ("dumbbell").
     let gear: String?
     /// With a dumbbell in each hand, their total counts this many times against the barbell standard.
@@ -34,7 +36,7 @@ public struct Lift: Decodable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, part, helpsList = "helps", match, at, perSide, machine, gear, pair, bodyweight, also
+        case id, name, part, helpsList = "helps", match, at, perSide, machine, cable, gear, pair, bodyweight, also
     }
 }
 
@@ -50,7 +52,12 @@ public enum LiftTable {
     struct File: Decodable {
         let parts: [[String?]]
         let maxReps: Int
+        let bodyweightMaxReps: Int
         let machineLoad: Double
+        let sideLoad: Double
+        let machineSideLoad: Double
+        let bodyweightScale: Scale
+        let bodyOnly: BodyOnly
         let ignore: String
         let gear: [String: String]
         let words: [String: String]
@@ -58,6 +65,8 @@ public enum LiftTable {
         let lifts: [Lift]
         let standards: [String: String]
     }
+    struct Scale: Decodable { let reference, power, from, to: Double }
+    struct BodyOnly: Decodable { let match, unless: String }
 
     // swiftlint:disable:next force_try
     static let file: File = try! JSONDecoder().decode(File.self, from: Data(contentsOf: Bundle.module.url(forResource: "lifts", withExtension: "json")!))
@@ -71,8 +80,8 @@ public enum LiftTable {
     static let ignore = regex(file.ignore)
     static let words = file.words
     static let phrases = file.phrases.map { (nameKey($0[0]), $0[1]) }
-    static var maxReps: Int { file.maxReps }
     static var machineLoad: Double { file.machineLoad }
+    static let bodyOnly = regex(file.bodyOnly.match), bodyGear = regex(file.bodyOnly.unless)
 
     public static func group(of part: String) -> String? { parts.first { $0.part == part }?.group }
     public static func lift(id: String) -> Lift? { lifts.first { $0.id == id } }
@@ -132,6 +141,15 @@ public enum LiftTable {
         return lifts.first { ($0.gear == nil || dumbbell) && matches(patterns[$0.id], key) }.map(Detection.lift) ?? .unknown
     }
 
+    /// A move in the table's bodyOnly whose name says no gear: nothing to add weight to, so its progression is reps.
+    public static func isBodyOnly(_ name: String) -> Bool {
+        let key = matchKey(name)
+        return matches(bodyOnly, key) && !matches(bodyGear, key)
+    }
+
+    /// Done with the body alone: a bodyweight lift, or a bodyOnly move. Its empty weight logs as 0.
+    public static func isBodyweight(_ name: String) -> Bool { isBodyOnly(name) || detect(name).lift?.bodyweight != nil }
+
     /// The choice that stops a name counting; any other choice is a rank group.
     public static let none = "none"
     /// Each group's main lift, the standard for exercises moved there that have none of their own.
@@ -161,17 +179,19 @@ public enum LiftTable {
     }
 
     /// How the logged weight turns into load on the lift's standard, from the equipment the name says.
-    static func load(for lift: Lift, name: String) -> (oneSided: Bool, sign: Double, scale: Double) {
+    static func load(for lift: Lift, name: String) -> (oneSided: Bool, sign: Double, scale: Double, side: Double) {
         let key = matchKey(name)
         let oneSided = matches(Exercise.oneSided, key)
         let machine = !matches(gear["free"], key) && (lift.machine == true || matches(gear["machine"], key))
         let sign: Double = lift.bodyweight != nil && matches(gear["assisted"], key) ? -1 : 1
         // One side's standard, two-handed implement: each side takes half. Two dumbbells: both count, scaled to the bar
-        // (one-sided, it's taken as one dumbbell, and the side counts double instead).
+        // (one-sided, it's taken as one dumbbell, and the side counts sideLoad times instead).
         let shared = lift.perSide == true && !oneSided && matches(gear["shared"], key) && !matches(gear["dumbbell"], key)
         let paired = lift.pair.flatMap { pair in !oneSided && matches(gear["pair"], key) ? 2 * pair : nil }
         let scale = (shared ? 0.5 : paired ?? 1) * (machine && lift.bodyweight == nil ? machineLoad : 1)
-        return (oneSided, sign, scale)
+        // A set on one side of a two-side standard: a machine counts less than a cable or a weight held in the hand.
+        let side = machine && lift.cable != true && !matches(gear["cable"], key) ? file.machineSideLoad : file.sideLoad
+        return (oneSided, sign, scale, side)
     }
 }
 

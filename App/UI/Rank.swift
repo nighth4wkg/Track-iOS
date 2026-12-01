@@ -131,12 +131,6 @@ private struct MuscleRow: View {
     let names: [CountedName]
     @Binding var opened: Muscle?
 
-    /// What to log to rank a muscle that has nothing yet.
-    private static let hints: [Muscle: String] = [
-        .chest: "Log a bench press", .back: "Log a row or pulldown", .shoulders: "Log an overhead press",
-        .arms: "Log a curl or pushdown", .legs: "Log a squat or leg press",
-    ]
-
     var body: some View {
         let open = opened == rank.muscle
         let color = rank.best == nil ? Palette.muted : Palette.ranks[rank.rank]
@@ -151,7 +145,7 @@ private struct MuscleRow: View {
                         if opens { (open ? Icon.up : Icon.down).image(IconSize.small).foregroundStyle(Palette.muted) }
                     }
                     Bar(value: rank.best == nil ? 0 : rank.progress, color: color)
-                    Text(rank.best == nil ? Self.hints[rank.muscle] ?? "" : toGo(rank.rank, rank.progress)).type(.t14).foregroundStyle(Palette.muted)
+                    Text(Ranks.hint(rank) ?? toGo(rank.rank, rank.progress)).type(.t14).foregroundStyle(Palette.muted)
                 }
                 .pad()
                 .frame(maxWidth: .infinity, minHeight: Size.row, alignment: .leading)
