@@ -304,7 +304,7 @@ private final class SetsView: UIView {
             }()
             row.update(SetRowView.Input(
                 exercise: exercise, set: set, label: labels[index], next: index == next, unit: card.unit, autoLog: card.autoLog, bests: card.bests,
-                last: card.last.flatMap { $0.sets.indices.contains(index) ? $0.sets[index] : nil },
+                last: card.last.flatMap { $0.sets.indices.contains(index) ? $0.sets[index] : nil }, hint: card.hints[index],
                 focus: card.focus,
                 focused: card.focusHere.flatMap { $0.hasPrefix("\(set.id).") ? String($0.dropFirst(set.id.count + 1)) : nil }), model: model)
         }
@@ -384,6 +384,7 @@ final class SetRowView: UIView {
         let autoLog: Bool
         let bests: RecordBests
         let last: TrainingSet?
+        let hint: TrainingSet?
         let focus: Binding<String?>
         let focused: String?
     }
@@ -425,6 +426,9 @@ final class SetRowView: UIView {
         tile.addSubview(label)
         addSubview(tile)
         lastWords.isAccessibilityElement = true
+        // With a grey target, the Last time opens why it's that.
+        lastWords.isUserInteractionEnabled = true
+        lastWords.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(why)))
         addSubview(lastWords)
         for field in fields {
             field.well.addSubview(field.words)
@@ -504,11 +508,14 @@ final class SetRowView: UIView {
             label.accessibilityLabel = name
             let last = ExerciseCard.lastText(state.last, state.unit)
             lastWords.show(last)
-            lastWords.accessibilityLabel = "Last time \(last)"
+            lastWords.accessibilityLabel = state.hint == nil ? "Last time \(last)" : "Why this target, set \(state.label)"
+            lastWords.accessibilityTraits = state.hint == nil ? .staticText : .button
             let labels = ["kg": "\(state.unit.rawValue), \(name)", "reps": "Reps, \(name)", "rir": "Reps in reserve, \(name)"]
             for field in fields {
                 let text = field.id == "kg" ? weight : field.id == "reps" ? reps : rir
-                field.words.show(text)
+                let grey = field.id == "kg" ? TrainingSet.display(kg: state.hint?.kg, unit: state.unit) : field.id == "reps" ? state.hint?.reps.map(String.init) ?? "" : ""
+                field.words.show(text.isEmpty ? grey : text)
+                field.words.textColor = text.isEmpty ? .placeholder : .text
                 field.well.ring = state.focused == field.id ? .accent : nil
                 field.well.accessibilityLabel = labels[field.id]
                 field.well.accessibilityValue = text
@@ -598,6 +605,11 @@ final class SetRowView: UIView {
         state.focus.wrappedValue = "\(state.set.id).\(field.id)"
     }
 
+    @objc private func why() {
+        guard let state, state.hint != nil else { return }
+        model?.present(WhySheet(exerciseId: state.exercise.id, setId: state.set.id))
+    }
+
     @objc private func typedKey(_ note: Notification) { if let focused = state?.focused { key(focused, note.object as? String) } }
 
     @objc private func leaving() { if pending != nil { flush() } }
@@ -653,14 +665,18 @@ final class SetRowView: UIView {
         let unit = state.unit, set = state.set, autoLog = state.autoLog
         if !(autoLog && rirTyped), TrainingSet.display(kg: TrainingSet.kilograms(from: weight, unit: unit), unit: unit) == TrainingSet.display(kg: set.kg, unit: unit),
            TrainingSet.wholeNumber(reps) == set.reps, TrainingSet.wholeNumber(rir) == set.rir { return set }
-        return set.edited(weight: weight, reps: reps, rir: rir, unit: unit, autoLog: autoLog && rirTyped, bodyweight: LiftTable.isBodyOnly(state.exercise.name))
+        return set.edited(weight: weight, reps: reps, rir: rir, unit: unit, autoLog: autoLog && rirTyped, bodyweight: body)
     }
 
     /// The numbers as typed, out of range included: what the ✓ and a typed RIR say is wrong.
     private var raw: TrainingSet {
         guard let state else { return TrainingSet() }
-        return state.set.typed(weight: weight, reps: reps, rir: rir, unit: state.unit, autoLog: state.autoLog && rirTyped, bodyweight: LiftTable.isBodyOnly(state.exercise.name))
+        return state.set.typed(weight: weight, reps: reps, rir: rir, unit: state.unit, autoLog: state.autoLog && rirTyped, bodyweight: body)
     }
+
+    /// An empty weight is the body alone only while no weight is suggested there (weighted pull-up, +10 last time):
+    /// with one showing, the set waits as on any lift, and the ✓ takes the suggestion.
+    private var body: Bool { state.map { (model?.bodyOnly($0.exercise.name) ?? false) && ($0.hint?.kg ?? 0) == 0 } ?? false }
 
     /// Saves what was typed now (a pause, leaving the row, the ✓, the row going away). Numbers out of range stay as
     /// typed and aren't saved: saving would drop them and clear the field. A new RIR that can't log says why, as the ✓ does.
@@ -675,20 +691,22 @@ final class SetRowView: UIView {
     }
     private var invalid: Bool { let raw = raw, kept = typed; return raw.kg != kept.kg || raw.reps != kept.reps || raw.rir != kept.rir }
 
-    /// The ✓ answers what you see: it logs the typed numbers, or un-logs a set that just logged itself (and then
-    /// it stays un-logged until its RIR is typed again). A number out of range says what's wrong with it.
+    /// The ✓ answers what you see: it logs the typed numbers, an empty field taking its grey target, or un-logs a set
+    /// that just logged itself (and then it stays un-logged until its RIR is typed again). A number that can't log says why.
     private func tapCheck() {
         guard let state else { return }
-        if invalid, !state.set.done, let problem = raw.problem(state.unit) { model?.problem(problem); return }
+        let unit = state.unit, hint = state.hint
+        let filled = state.set.typed(weight: weight.isEmpty ? TrainingSet.display(kg: hint?.kg, unit: unit) : weight,
+                                     reps: reps.isEmpty ? hint?.reps.map(String.init) ?? "" : reps, rir: rir, unit: unit)
         flush()
         rirTyped = false
-        model?.toggle(set: state.set.id, in: state.exercise.id)
+        model?.toggle(filled, in: state.exercise.id)
     }
 
     private func save(_ next: TrainingSet) {
         guard let state, next != state.set else { return }
         let started = next.done && !state.set.done
-        let exerciseId = state.exercise.id, setId = state.set.id
+        let exerciseId = state.exercise.id, setId = state.set.id, had = state.exercise.sets
         // Typed, so it shows at once; a set it logs moves as a tap's ✓ does (its pop, a new best, the move on).
         model?.update(moving: started) { training in
             training.updateActive(exercise: exerciseId) { exercise in
@@ -696,5 +714,6 @@ final class SetRowView: UIView {
             }
             if started { training.startRest() }
         }
+        if started { model?.adjusted(setId, in: exerciseId, had: had) }
     }
 }

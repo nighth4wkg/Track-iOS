@@ -58,6 +58,37 @@ public enum Suggest {
         return shift
     }
 
+    /// Last time's set a target follows: past last time's count, an added set goes by last time's final set, unless
+    /// it's one side of a pair.
+    public static func lastOf(_ exercise: Exercise, _ index: Int, last: Exercise?) -> TrainingSet? {
+        guard let sets = last?.sets else { return nil }
+        if sets.indices.contains(index) { return sets[index] }
+        return exercise.sets.indices.contains(index) && exercise.sets[index].side != nil ? nil : sets.last
+    }
+
+    /// Each set's target, grey in its empty fields (nil once done, or with nothing last time). `adapt`: today's hard
+    /// and easy sets move the later ones. `repsOnly`: no weight to add.
+    public static func targets(_ exercise: Exercise, last: Exercise?, step: Double, adapt: Bool, repsOnly: Bool) -> [TrainingSet?] {
+        exercise.sets.indices.map { index in
+            exercise.sets[index].done ? nil
+                : set(after: lastOf(exercise, index, last: last), step: step, shift: adapt ? todayShift(exercise.sets, index) : 0, bodyOnly: repsOnly)
+        }
+    }
+
+    /// Why a target is what it is: last time, the rule it followed, today's change (when there is one), the target.
+    public static func why(last: TrainingSet, target: TrainingSet, step: Double, repsOnly: Bool, unit: Settings.Unit) -> [(name: String, value: String)] {
+        let kg = { (value: Double) in "\(TrainingSet.display(kg: value, unit: unit)) \(unit.rawValue)" }
+        let reps = last.reps ?? 0, rir = last.rir ?? 0, lastKg = last.kg ?? 0
+        // Today's change as applied: none at 0 kg going lighter, nor on a move with no weight to add.
+        let shift = (target.kg ?? 0) - (set(after: last, step: step, bodyOnly: repsOnly)?.kg ?? 0)
+        let rule = nextRule(last, held: repsOnly && lastKg == 0)
+        let text = rule == .weight ? "\(reps) reps: +\(kg(step)), \(bottom) reps"
+            : "\(rir < aim || reps < top ? "RIR \(rir)" : "\(reps) reps"): \(rule == .rep ? "one more rep" : "same again")"
+        return [("Last time", "\(kg(lastKg)) × \(reps) · RIR \(rir)"), ("Rule", text)]
+            + (shift == 0 ? [] : [("Today", "Earlier sets: \(shift > 0 ? "+" : "−")\(kg(abs(shift)))")])
+            + [("Target", "\(kg(target.kg ?? 0)) × \(target.reps ?? 0)")]
+    }
+
     /// The names (nameKey) whose newest finished workout logged them at 0 kg only: done with the body alone, so an
     /// empty weight there is 0 too, with no word list. A weight logged since ends it at once; a name never logged
     /// isn't in it. Every exercise of that name in that workout counts.
@@ -77,5 +108,18 @@ public enum Suggest {
             }
         }
         return Set(newest.filter(\.value.zero).keys)
+    }
+}
+
+extension Training {
+    /// Auto, then each step (round numbers in the unit shown), then Auto again, as Sides cycles.
+    public mutating func cycleStep(_ name: String) {
+        let key = LiftTable.nameKey(name), unit = settings.unit
+        let choices = unit == .lb ? Suggest.stepsLb.map { $0 / Limits.poundsPerKilogram } : Suggest.steps
+        let own = settings.steps?[key]
+        let at = own.map { own in (choices.firstIndex { abs($0 - own) < Suggest.near } ?? choices.count) + 1 } ?? 0
+        var steps = settings.steps ?? [:]
+        steps[key] = choices.indices.contains(at) ? choices[at] : nil
+        settings.steps = steps
     }
 }

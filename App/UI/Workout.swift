@@ -194,7 +194,7 @@ struct WorkoutScreen: View {
         let here: String? = focus.flatMap { id in exercise.sets.contains { id.hasPrefix($0.id) } ? id : nil }
         return ExerciseCard(exercise: exercise, number: index + 1, current: current == exercise.id, open: expanded == exercise.id, unit: unit,
                             autoLog: settings.logSets != .manual, bests: model.bests,
-                            last: model.training.last(exercise, previous: previous),
+                            last: model.training.last(exercise, previous: previous), hints: model.targets(exercise),
                             restSeconds: settings.restSeconds, muscle: muscle, focus: $focus, focusHere: here,
                             onOpen: { Motion.tap { opened = exercise.id } },
                             onOptions: { focus = nil; model.present(ExerciseOptions(exerciseId: exercise.id)) },
@@ -288,6 +288,8 @@ struct ExerciseCard: Equatable {
     let bests: RecordBests
     /// This exercise in the split's last workout: the Last column.
     let last: Exercise?
+    /// Each set's grey target (Settings › Suggest weights).
+    let hints: [TrainingSet?]
     let restSeconds: Int
     let muscle: String
     var focus: Binding<String?>
@@ -302,7 +304,7 @@ struct ExerciseCard: Equatable {
     /// Saving a set redraws only its card, not every card in the workout (the keyboard focus updates each by itself).
     static func == (a: Self, b: Self) -> Bool {
         a.exercise == b.exercise && a.number == b.number && a.current == b.current && a.open == b.open && a.unit == b.unit && a.autoLog == b.autoLog
-            && a.bests.id == b.bests.id && a.last == b.last && a.restSeconds == b.restSeconds && a.muscle == b.muscle && a.focusHere == b.focusHere
+            && a.bests.id == b.bests.id && a.last == b.last && a.hints == b.hints && a.restSeconds == b.restSeconds && a.muscle == b.muscle && a.focusHere == b.focusHere
             && (a.onArrange == nil) == (b.onArrange == nil) // a second exercise lets the first one's hold arrange
     }
 

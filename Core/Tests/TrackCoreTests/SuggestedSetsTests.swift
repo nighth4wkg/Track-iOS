@@ -49,6 +49,29 @@ final class SuggestedSetsTests: XCTestCase {
         XCTAssertEqual(Suggest.todayShift(pair, 1), 0)
     }
 
+    func testWhyAndTargets() {
+        let last = Exercise(name: "Bench press", sets: [set(100, 12, 3), set(100, 10, 1)])
+        var today = Exercise(name: "Bench press", sets: [set(102.5, 8, 0), TrainingSet(), TrainingSet()])
+        today.sets[0].done = true
+        let targets = Suggest.targets(today, last: last, step: 2.5, adapt: true, repsOnly: false)
+        XCTAssertNil(targets[0], "done: no grey target")
+        XCTAssertEqual(numbers(targets[1]), [97.5, 10, 2], "a hard set before: one step lighter")
+        XCTAssertEqual(numbers(targets[2]), [97.5, 10, 2], "past last time's count: its final set")
+        let rows = Suggest.why(last: last.sets[1], target: targets[1]!, step: 2.5, repsOnly: false, unit: .kg)
+        XCTAssertEqual(rows.map(\.value), ["100 kg × 10 · RIR 1", "RIR 1: same again", "Earlier sets: −2.5 kg", "97.5 kg × 10"])
+        XCTAssertEqual(Suggest.why(last: last.sets[0], target: Suggest.set(after: last.sets[0], step: 2.5)!, step: 2.5, repsOnly: false, unit: .kg)[1].value,
+                       "12 reps: +2.5 kg, 8 reps")
+    }
+
+    func testCycleStep() {
+        var training = Training()
+        let steps = (0...5).map { _ -> Double? in training.cycleStep("Bench press"); return training.settings.steps?["bench press"] }
+        XCTAssertEqual(steps, [1, 2, 2.5, 5, 10, nil])
+        training.settings.unit = .lb
+        training.cycleStep("Bench press")
+        XCTAssertEqual(training.settings.steps!["bench press"]!, 2.5 / Limits.poundsPerKilogram, accuracy: 0.001)
+    }
+
     func testLoggedBodyOnly() {
         let sessions = [
             session(300, [("Dead hang", [set(0, 30, 2), set(0, 25, 1)])]),

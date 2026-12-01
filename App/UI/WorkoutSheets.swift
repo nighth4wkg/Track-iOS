@@ -100,20 +100,56 @@ struct ExerciseOptions: View {
                         .buttonStyle(RowStyle())
                         .accessibilityLabel("Sides: \(sides). Change")
                         .sensoryFeedback(.selection, trigger: sides)
+                    if model.training.settings.suggest == true {
+                        let unit = model.training.settings.unit, step = model.step(exercise.name)
+                        let value = "\(model.training.settings.steps?[LiftTable.nameKey(exercise.name)] == nil ? "Auto" + dot : "")\(TrainingSet.display(kg: step, unit: unit)) \(unit.rawValue)"
+                        Button { model.update { $0.cycleStep(exercise.name) } } label: { Row(title: "Weight step", value: value) }
+                            .buttonStyle(RowStyle())
+                            .accessibilityLabel("Weight step: \(TrainingSet.display(kg: step, unit: unit)) \(unit.rawValue). Change")
+                            .sensoryFeedback(.selection, trigger: value)
+                    }
                 }
                 .padding(.top, Space.s3)
                 RowCard {
                     Button { if let last = exercise.setGroups.last?.first { model.removeSet(last.id, in: exerciseId) } } label: {
-                        Row(title: "Remove last set") { EmptyView() }
+                        Row(title: "Remove last set", value: "", chevron: true, icon: .minus)
                     }
                     .buttonStyle(RowStyle()).disabled(exercise.setCount < 2)
-                    Button { close(); model.removeExercise(exercise) } label: { Row(title: "Remove exercise", tint: Palette.danger) { EmptyView() } }
-                        .buttonStyle(RowStyle())
+                    Button { close(); model.removeExercise(exercise) } label: {
+                        Row(title: "Remove exercise", tint: Palette.danger, value: "", chevron: true, icon: .trash)
+                    }
+                    .buttonStyle(RowStyle())
                 }
                 .padding(.top, Space.s3)
             }
         } else {
             SheetFrame(title: "Exercise") { Text("This exercise is no longer in the workout.").type(.t14).foregroundStyle(Palette.muted).padding(.top, Space.s3) }
+        }
+    }
+}
+
+/// Why a set's target is what it is (a tap on its Last): last time, the rule it followed, today's change, the target
+/// in green. Kept as last drawn while it slides away after the set is done.
+struct WhySheet: View {
+    @Environment(AppModel.self) private var model
+    let exerciseId: String
+    let setId: String
+    @State private var shown: (title: String, name: String, rows: [(name: String, value: String)])?
+
+    var body: some View {
+        let exercise = model.training.active?.exercises.first { $0.id == exerciseId }
+        let index = exercise?.sets.firstIndex { $0.id == setId }
+        let now = exercise.flatMap { exercise in index.flatMap { index in model.why(exercise, index).map { ("Set \(exercise.setLabels[index]) target", exercise.name, $0) } } }
+        if let why = now ?? shown {
+            SheetFrame(title: why.title, subtitle: why.name) {
+                RowCard {
+                    ForEach(Array(why.rows.enumerated()), id: \.offset) { at, row in
+                        Row(title: row.name, value: row.value, color: at == why.rows.count - 1 ? Palette.accent : Palette.muted)
+                    }
+                }
+                .padding(.top, Space.s3)
+            }
+            .onAppear { if let now { shown = now } }
         }
     }
 }

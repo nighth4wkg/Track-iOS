@@ -7,7 +7,7 @@ import UIKit
 extension UIColor {
     static let text = UIColor(Palette.text), muted = UIColor(Palette.muted), accent = UIColor(Palette.accent)
     static let onGreen = UIColor(Palette.onGreen), danger = UIColor(Palette.danger), well = UIColor(Palette.well)
-    static let greenWash = UIColor(Palette.greenWash), background = UIColor(Palette.background)
+    static let greenWash = UIColor(Palette.greenWash), background = UIColor(Palette.background), placeholder = UIColor(Palette.placeholder)
 }
 
 extension TextStyle {

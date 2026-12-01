@@ -365,16 +365,68 @@ final class AppModel {
         start(Split(id: session.splitId, name: session.name, exercises: session.exercises), carryOver: false)
     }
 
-    /// Logs a set, or un-logs it. Logging starts the rest timer.
-    func toggle(set setId: String, in exerciseId: String) {
+    /// Logs a set as typed (`typed`: its fields, empty ones taking their grey target), or un-logs it (one that just
+    /// logged itself too). Logging starts the rest timer.
+    func toggle(_ typed: TrainingSet, in exerciseId: String) {
+        let had = training.active?.exercises.first { $0.id == exerciseId }?.sets ?? []
+        var started = false
         update { training in
-            var started = false
+            let body = bodyOnly(training.active?.exercises.first { $0.id == exerciseId }?.name ?? "")
             try training.updateActiveThrowing(exercise: exerciseId) { exercise in
-                guard let index = exercise.sets.firstIndex(where: { $0.id == setId }) else { return }
-                exercise.sets[index] = try exercise.sets[index].toggledDone(bodyweight: LiftTable.isBodyOnly(exercise.name), unit: training.settings.unit)
-                started = exercise.sets[index].done
+                guard let index = exercise.sets.firstIndex(where: { $0.id == typed.id }) else { return }
+                if exercise.sets[index].done { exercise.sets[index].done = false; return }
+                exercise.sets[index] = try typed.toggledDone(bodyweight: body, unit: training.settings.unit)
+                started = true
             }
             if started { training.startRest() }
         }
+        if started { adjusted(typed.id, in: exerciseId, had: had) }
+    }
+
+    /// Done with the body alone: by name, or a name whose newest workout logged it at 0 kg only.
+    func bodyOnly(_ name: String) -> Bool { LiftTable.isBodyweight(name) || logged.contains(LiftTable.nameKey(name)) }
+    private var logged: Set<String> { derived("body") { Suggest.loggedBodyOnly($0) } }
+
+    /// Each set's grey target (Settings › Suggest weights): last time's set moved by the rule, nil once done.
+    func targets(_ exercise: Exercise) -> [TrainingSet?] {
+        guard let from = suggesting(exercise) else { return exercise.sets.map { _ in nil } }
+        return Suggest.targets(exercise, last: from.last, step: from.step, adapt: training.settings.adapt == true, repsOnly: from.repsOnly)
+    }
+
+    /// Why a set's target is what it is (a tap on its Last): nil when it has none.
+    func why(_ exercise: Exercise, _ index: Int) -> [(name: String, value: String)]? {
+        guard let from = suggesting(exercise), let target = targets(exercise)[index], let last = Suggest.lastOf(exercise, index, last: from.last) else { return nil }
+        return Suggest.why(last: last, target: target, step: from.step, repsOnly: from.repsOnly, unit: training.settings.unit)
+    }
+
+    /// What an exercise's targets come from, with suggested numbers on.
+    private func suggesting(_ exercise: Exercise) -> (last: Exercise?, step: Double, repsOnly: Bool)? {
+        guard training.settings.suggest == true, let active = training.active else { return nil }
+        let previous = derived("previous", at: active.splitId) { _ in training.latestSession(of: active.splitId) }
+        // No weight to add: a move done with the body alone, or a 0 kg name with no bodyweight share.
+        let repsOnly = LiftTable.isBodyOnly(exercise.name) || (logged.contains(LiftTable.nameKey(exercise.name)) && !LiftTable.isBodyweight(exercise.name))
+        return (training.last(exercise, previous: previous), step(exercise.name), repsOnly)
+    }
+
+    /// The exercise's weight step: the one chosen for it, else the smallest gap logged.
+    func step(_ name: String) -> Double {
+        training.settings.steps?[LiftTable.nameKey(name)] ?? derived("step", at: exerciseKey(name)) { Suggest.weightStep($0, name) }
+    }
+
+    /// Auto-adjust: a set just logged with nothing left, or a very easy one, moves the sets still to do; say so once, and
+    /// only when a set's grey target really moved (not the other side of the same set, nor one whose weight is typed).
+    func adjusted(_ setId: String, in exerciseId: String, had: [TrainingSet]) {
+        guard training.settings.adapt == true, let exercise = training.active?.exercises.first(where: { $0.id == exerciseId }),
+              let at = exercise.sets.firstIndex(where: { $0.id == setId }) else { return }
+        let rir = exercise.sets[at].rir ?? Suggest.aim
+        guard let way = rir <= Suggest.hard ? "lighter" : rir >= Suggest.easy ? "heavier" : nil else { return }
+        var before = exercise
+        before.sets = had
+        let now = targets(exercise), then = targets(before)
+        let moved = exercise.sets.indices.contains { index in
+            index > at && !exercise.sets[index].done && exercise.sets[index].kg == nil && now[index] != nil
+                && now[index]?.kg != (then.indices.contains(index) ? then[index]?.kg : nil)
+        }
+        if moved { show("Next sets \(way).") }
     }
 }
