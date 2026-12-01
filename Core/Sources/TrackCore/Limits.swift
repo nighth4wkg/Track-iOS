@@ -11,6 +11,8 @@ public enum Limits {
     public static let notes = 500
     /// Sets in one exercise.
     public static let sets = 100
+    /// Exercises in one workout or split, splits, and workouts in the history.
+    public static let exercises = 200, splits = 100, sessions = 5000
     public static let bodyweight = 20.0...400.0
     public static let restSeconds = 15...600
     public static let weeklyGoal = 1...7

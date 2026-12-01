@@ -113,7 +113,7 @@ private struct SheetBox<Content: View>: View {
         .frame(maxWidth: Size.column, maxHeight: tall ? .infinity : nil, alignment: .top)
         .raised(.sheet, .sheet)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: top
+        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }, action: top)
         .follow(finger, while: pulling)
         // While a pill shows, one as tall as the screen makes it room above its top edge (the PWA's --room).
         .padding(.top, Space.s2 + (model.toast == nil ? 0 : Size.row + Space.s2))

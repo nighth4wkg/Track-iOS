@@ -85,35 +85,53 @@ struct SettingsScreen: View {
         }
     }
 
-    /// A settings row of a title over a muted line, and its control at the end.
-    private func titled<Trailing: View>(_ title: String, _ line: String, @ViewBuilder _ trailing: () -> Trailing) -> some View {
-        HStack(spacing: Space.s3) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(title).type(.t16).foregroundStyle(Palette.text)
-                Text(line).type(.t14).foregroundStyle(Palette.muted)
+    private var data: some View {
+        let imports = Imports.apps.map { app in (app: app, count: model.training.sessions.filter { $0.from == app }.count) }.filter { $0.count > 0 }
+        return VStack(alignment: .leading, spacing: Space.s3) {
+            if !imports.isEmpty {
+                Text("Import").type(.t14).foregroundStyle(Palette.muted)
+                RowCard {
+                    // It removes, so it shows the trash, not a chevron to a page.
+                    ForEach(imports, id: \.app) { done in
+                        Button { removeImport(done.app) } label: {
+                            Row(title: "From \(done.app)", value: count(done.count, "workout"), chevron: true, icon: .trash, height: Size.controlRow)
+                        }
+                        .buttonStyle(RowStyle())
+                        .accessibilityLabel("Remove workouts from \(done.app)")
+                    }
+                }
+                .padding(.bottom, Space.s3)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            trailing()
+            Text("Backup").type(.t14).foregroundStyle(Palette.muted)
+            RowCard {
+                // While the saved copy can't be read, the export is that file as it is (the website's recovery
+                // export), not the empty app.
+                if let unreadable = model.unreadableFile {
+                    ShareLink(item: unreadable) { Row(title: "Export unreadable data", value: "", chevron: true, icon: .download, height: Size.controlRow) }
+                        .buttonStyle(RowStyle())
+                } else {
+                    ShareLink(item: BackupFile(training: model.training), preview: SharePreview("Track backup")) {
+                        Row(title: "Export backup", value: "", chevron: true, icon: .download, height: Size.controlRow)
+                    }
+                    .buttonStyle(RowStyle())
+                }
+                Button { importing = true } label: { Row(title: "Restore backup", value: "", chevron: true, icon: .upload, height: Size.controlRow) }
+                    .buttonStyle(RowStyle())
+            }
         }
-        .padding(Space.s4)
-        .frame(minHeight: Size.controlRow)
-        .contentShape(Rectangle())
     }
 
-    private var data: some View {
-        RowCard {
-            // While the saved copy can't be read, the export is that file as it is (the website's recovery
-            // export), not the empty app.
-            if let unreadable = model.unreadableFile {
-                ShareLink(item: unreadable) { Row(title: "Export unreadable data", value: "The copy Track couldn’t read") }
-                    .buttonStyle(RowStyle())
-            } else {
-                ShareLink(item: BackupFile(training: model.training), preview: SharePreview("Track backup")) {
-                    Row(title: "Export backup", value: "JSON file")
-                }
-                .buttonStyle(RowStyle())
+    /// One app's import, removed as a whole: asked first, then Undo.
+    private func removeImport(_ app: String) {
+        let gone = model.training.sessions.filter { $0.from == app }
+        model.confirm = Confirm(title: "Remove imported workouts?", message: "Your Track workouts stay.", label: "Remove \(count(gone.count, "workout"))",
+                                destructive: true) {
+            let ids = Set(gone.map(\.id))
+            model.update { $0.sessions.removeAll { ids.contains($0.id) } }
+            model.show("Imported workouts removed.") {
+                model.update { $0.sessions = Imports.added($0.sessions, gone) }
+                return true
             }
-            Button { importing = true } label: { Row(title: "Restore backup", value: "Replaces your data") }.buttonStyle(RowStyle())
         }
     }
 
@@ -161,13 +179,13 @@ struct SettingsScreen: View {
             model.problem("Not a Track backup file.")
             return
         }
-        model.confirm = Confirm(title: "Restore this backup?",
-                                message: "It has \(count(backup.sessions.count, "workout")) and \(count(backup.splits.count, "split")), and replaces everything in Track now.",
-                                label: "Replace my data", destructive: true) {
-            model.restore(backup)
+        model.present(RestoreSheet(name: url.lastPathComponent, backup: backup) { add in
+            let before = model.training
+            // Through restore either way, so a copy Track couldn't read is set aside before this saves.
+            model.restore(add ? Imports.adding(backup, to: before) : backup)
             restored += 1
-            model.show("Backup restored")
-        }
+            model.show(add ? "Backup added." : "Backup restored.") { model.update { $0 = before }; return true }
+        })
     }
 
     /// How long Version is held to set up the motion test.
@@ -201,6 +219,67 @@ struct PrivacyPage: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .raised()
                 }
+            }
+            .padding(.top, Space.s3)
+        }
+    }
+}
+
+/// A settings row of a title over a muted line, and its control at the end.
+func titled<Trailing: View>(_ title: String, _ line: String, tint: Color = Palette.text, @ViewBuilder _ trailing: () -> Trailing) -> some View {
+    HStack(spacing: Space.s3) {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).type(.t16).foregroundStyle(tint)
+            Text(line).type(.t14).foregroundStyle(Palette.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        trailing()
+    }
+    .padding(Space.s4)
+    .frame(minHeight: Size.controlRow)
+    .contentShape(Rectangle())
+}
+
+/// "Mar 2024 – Nov 2026", or one month alone (the PWA's months).
+func months(_ first: Int, _ last: Int) -> String {
+    let month = { (time: Int) in Date(timeIntervalSince1970: Double(time) / 1000).formatted(.dateTime.month(.abbreviated).year()) }
+    return month(first) == month(last) ? month(first) : "\(month(first)) – \(month(last))"
+}
+
+/// What a picked backup has, and the two ways to restore it: Add keeps everything here, Replace swaps it all.
+struct RestoreSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.closeSheet) private var close
+    let name: String
+    let backup: Training
+    let pick: (Bool) -> Void
+
+    var body: some View {
+        let added = Imports.adding(backup, to: model.training)
+        let adds = [(added.sessions.count - model.training.sessions.count, "workout"), (added.splits.count - model.training.splits.count, "split")]
+            .filter { $0.0 > 0 }.map { count($0.0, $0.1) }.joined(separator: ", ")
+        let times = backup.sessions.map(\.startedAt)
+        SheetFrame(title: "Restore backup", subtitle: name) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(count(backup.sessions.count, "workout")).type(.t20).foregroundStyle(Palette.text)
+                Text(([count(backup.splits.count, "split")] + (times.min().map { [months($0, times.max()!)] } ?? [])).joined(separator: dot))
+                    .type(.t14).foregroundStyle(Palette.muted)
+            }
+            .pad()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .raised()
+            .padding(.top, Space.s3)
+            RowCard {
+                if adds.isEmpty {
+                    Text("Everything in it is already here.").type(.t14).foregroundStyle(Palette.muted).pad().frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    Button { close(); pick(true) } label: { titled("Add \(adds)", "Keeps everything here") { RowValue(text: "", chevron: true, icon: .plus) } }
+                        .buttonStyle(RowStyle())
+                }
+                Button { close(); pick(false) } label: {
+                    titled("Replace", "Everything here goes", tint: Palette.danger) { RowValue(text: "", chevron: true, icon: .upload) }
+                }
+                .buttonStyle(RowStyle())
             }
             .padding(.top, Space.s3)
         }
