@@ -137,7 +137,7 @@ final class CardView: UIView {
             .scaledBy(x: scale, y: scale)
     }
 
-    /// Its height changed by itself (typing showed an error or a new best).
+    /// Its height changed by itself (a new best).
     var onResize: (() -> Void)?
 
     /// Typing saves before the card shows another exercise.
@@ -394,6 +394,8 @@ final class SetRowView: UIView {
     /// Auto mode logs the set once a key is pressed in its RIR, even the same number again. Tapping into the RIR, or a
     /// RIR only carried over, doesn't count.
     private var rirTyped = false
+    /// The RIR whose problem was just said, so leaving the field after typing it doesn't say it again.
+    private var told: String?
     private var pending: Task<Void, Never>?
     /// Typing saves once the keys pause this long, not on every key.
     static let typingPause = Duration.milliseconds(400)
@@ -411,7 +413,6 @@ final class SetRowView: UIView {
     private let check = PressControl()
     private let checkFill = RaisedView(.control, radius: Radius.inner)
     private let checkIcon = UIImageView()
-    private let error = Words(.t12, .danger)
     private let badge = UIView()
     private let badgeWords = Words(.t12, .accent, weight: .bold, mono: true, lines: 1)
     private let bestWords = Words(.t14, .muted)
@@ -443,7 +444,6 @@ final class SetRowView: UIView {
             if arming?.armed == true { delete() } else { tapCheck() }
         }
         addSubview(check)
-        addSubview(error)
         badge.backgroundColor = .greenWash
         badge.addSubview(badgeWords)
         badgeWords.show("New best")
@@ -480,6 +480,7 @@ final class SetRowView: UIView {
         guard let state else { return }
         pending?.cancel(); pending = nil
         rirTyped = false
+        told = nil
         show(state.set, state.unit)
         render()
     }
@@ -493,7 +494,6 @@ final class SetRowView: UIView {
     private func render(first: Bool = false) {
         guard let state else { return }
         let shown = typed
-        let problem = TrainingSet.inputError(weight: weight, reps: reps, rir: rir, unit: state.unit)
         let heaviest: Double? = if case .heaviest(let before)? = state.bests.record(for: state.exercise.name, shown) { before } else { nil }
         let nowBest = heaviest != nil && shown.done
         let name = state.set.side.map { "Set \(state.label), \($0.rawValue) side" } ?? "Set \(state.label)"
@@ -509,7 +509,7 @@ final class SetRowView: UIView {
             for field in fields {
                 let text = field.id == "kg" ? weight : field.id == "reps" ? reps : rir
                 field.words.show(text)
-                field.well.ring = problem?.fields.contains(field.id) == true ? .danger : state.focused == field.id ? .accent : nil
+                field.well.ring = state.focused == field.id ? .accent : nil
                 field.well.accessibilityLabel = labels[field.id]
                 field.well.accessibilityValue = text
                 field.well.accessibilityTraits = state.focused == field.id ? [.button, .selected] : .button
@@ -518,8 +518,6 @@ final class SetRowView: UIView {
             check.accessibilityLabel = armed ? "Delete \(name)" : shown.done ? "\(name) done" : "Mark \(name) done"
             check.accessibilityTraits = shown.done ? [.button, .selected] : .button
             check.accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Delete set") { [weak self] _ in self?.delete(); return true }]
-            error.show(problem?.message ?? "")
-            error.isHidden = problem == nil
             if let heaviest {
                 bestWords.show("\(TrainingSet.display(kg: shown.kg ?? 0, unit: state.unit)) \(state.unit.rawValue) beats \(TrainingSet.display(kg: heaviest, unit: state.unit)) \(state.unit.rawValue)")
             }
@@ -541,15 +539,15 @@ final class SetRowView: UIView {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             Moves.pop(badge.layer)
         }
-        let resized = best != nowBest || errorShown != (problem != nil)
-        (done, best, wasArmed, errorShown) = (shown.done, nowBest, armed, problem != nil)
-        // Typing that shows or clears an error (or a new best) changes the card's height outside the list's updates.
+        let resized = best != nowBest
+        (done, best, wasArmed) = (shown.done, nowBest, armed)
+        // Typing that shows or clears a new best changes the card's height outside the list's updates.
         if resized, !first { setNeedsLayout(); onResize?() }
     }
 
     /// The row's height changed by itself.
     var onResize: (() -> Void)?
-    private var wasArmed = false, errorShown = false
+    private var wasArmed = false
 
     /// The set grid (the PWA's .sets): six columns, each as wide as a cell at most, in the middle of an equal share of the row.
     static func columns(_ width: CGFloat, y: CGFloat, height: CGFloat) -> [CGRect] {
@@ -579,11 +577,6 @@ final class SetRowView: UIView {
             check.frame = frames[5]
             checkFill.frame = check.bounds
             checkIcon.frame = check.bounds
-        }
-        if !error.isHidden {
-            let height = error.height(for: width)
-            if apply { error.frame = CGRect(x: 0, y: y + Space.s2, width: width, height: height) }
-            y += Space.s2 + height
         }
         if best {
             let badgeHeight = badgeWords.line + Pad.badge * 2, badgeWidth = badgeWords.width + Space.s2 * 2
@@ -660,18 +653,33 @@ final class SetRowView: UIView {
         let unit = state.unit, set = state.set, autoLog = state.autoLog
         if !(autoLog && rirTyped), TrainingSet.display(kg: TrainingSet.kilograms(from: weight, unit: unit), unit: unit) == TrainingSet.display(kg: set.kg, unit: unit),
            TrainingSet.wholeNumber(reps) == set.reps, TrainingSet.wholeNumber(rir) == set.rir { return set }
-        return set.edited(weight: weight, reps: reps, rir: rir, unit: unit, autoLog: autoLog && rirTyped)
+        return set.edited(weight: weight, reps: reps, rir: rir, unit: unit, autoLog: autoLog && rirTyped, bodyweight: LiftTable.isBodyOnly(state.exercise.name))
+    }
+
+    /// The numbers as typed, out of range included: what the ✓ and a typed RIR say is wrong.
+    private var raw: TrainingSet {
+        guard let state else { return TrainingSet() }
+        return state.set.typed(weight: weight, reps: reps, rir: rir, unit: state.unit, autoLog: state.autoLog && rirTyped, bodyweight: LiftTable.isBodyOnly(state.exercise.name))
     }
 
     /// Saves what was typed now (a pause, leaving the row, the ✓, the row going away). Numbers out of range stay as
-    /// typed, with their error, and aren't saved: saving would drop them and clear the field.
-    func flush() { pending?.cancel(); pending = nil; if !invalid { save(typed) } }
-    private var invalid: Bool { state.map { TrainingSet.inputError(weight: weight, reps: reps, rir: rir, unit: $0.unit) != nil } ?? true }
+    /// typed and aren't saved: saving would drop them and clear the field. A new RIR that can't log says why, as the ✓ does.
+    func flush() {
+        pending?.cancel(); pending = nil
+        guard let state else { return }
+        if !invalid { save(typed) }
+        if state.autoLog, rirTyped, !rir.isEmpty, rir != told, rir != state.set.rir.map(String.init), !typed.done, let problem = raw.problem(state.unit) {
+            told = rir
+            model?.problem(problem)
+        }
+    }
+    private var invalid: Bool { let raw = raw, kept = typed; return raw.kg != kept.kg || raw.reps != kept.reps || raw.rir != kept.rir }
 
     /// The ✓ answers what you see: it logs the typed numbers, or un-logs a set that just logged itself (and then
-    /// it stays un-logged until its RIR is typed again). An invalid number does nothing: its error says why.
+    /// it stays un-logged until its RIR is typed again). A number out of range says what's wrong with it.
     private func tapCheck() {
-        guard let state, !invalid else { return }
+        guard let state else { return }
+        if invalid, !state.set.done, let problem = raw.problem(state.unit) { model?.problem(problem); return }
         flush()
         rirTyped = false
         model?.toggle(set: state.set.id, in: state.exercise.id)

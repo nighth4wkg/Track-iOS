@@ -4,7 +4,9 @@ import Foundation
 // training-input.ts, training-sides.ts).
 
 public enum TrainingError: LocalizedError, Equatable {
-    case activeWorkout, noExercises, noActiveWorkout, finishBeforeStart, nothingLogged, needWeightAndReps
+    case activeWorkout, noExercises, noActiveWorkout, finishBeforeStart, nothingLogged
+    /// Why a set can't be logged (setProblem).
+    case problem(String)
 
     public var errorDescription: String? {
         switch self {
@@ -13,42 +15,60 @@ public enum TrainingError: LocalizedError, Equatable {
         case .noActiveWorkout: "No active workout."
         case .finishBeforeStart: "Workout cannot finish before it starts."
         case .nothingLogged: "Mark at least one set done to save this workout."
-        case .needWeightAndReps: "Enter weight and reps first."
+        case .problem(let text): text
         }
     }
 }
 
 extension TrainingSet {
-    /// Weight, positive reps and RIR, all in range: the set can be logged.
-    public var isValid: Bool {
-        guard let kg, let reps, let rir else { return false }
-        return kg >= 0 && kg <= Limits.kg && reps > 0 && reps <= Limits.reps && rir >= 0 && rir <= Limits.rir
+    /// Why the set can't be logged, from the first rule it breaks (nil: it can), weight said in the user's unit
+    /// (setProblem). One message for the ✓ and for a RIR typed in auto mode.
+    public func problem(_ unit: Settings.Unit = .kg) -> String? {
+        guard let kg else { return reps == nil ? "Enter weight and reps first." : "Enter weight first." }
+        guard kg >= 0, kg <= Limits.kg else { return "Enter weight \(Limits.wholeRange(0...Limits.kg, unit))." }
+        guard let reps else { return "Enter reps first." }
+        guard reps > 0, reps <= Limits.reps else { return "Enter reps 1 to \(Limits.grouped(Limits.reps))." }
+        guard let rir, rir >= 0, rir <= Limits.rir else { return "Enter RIR 0 to \(Limits.rir)." }
+        return nil
     }
 
-    /// Marks the set done, or not. A blank RIR counts as 0 (nothing left in reserve).
-    public func toggledDone() throws -> TrainingSet {
-        if done { var set = self; set.done = false; return set }
+    public var isValid: Bool { problem() == nil }
+
+    /// Marks the set done, or not. A blank RIR counts as 0 (nothing left in reserve); on a bodyweight lift an empty
+    /// weight is 0, the body alone. Throws the problem when it can't log.
+    public func toggledDone(bodyweight: Bool = false, unit: Settings.Unit = .kg) throws -> TrainingSet {
         var set = self
+        if done { set.done = false; return set }
+        if bodyweight, set.kg == nil { set.kg = 0 }
         set.rir = rir ?? 0
+        if let problem = set.problem(unit) { throw TrainingError.problem(problem) }
         set.done = true
-        guard set.isValid else { throw TrainingError.needWeightAndReps }
         return set
     }
 
-    /// The set after editing its fields as typed. Editing keeps a done set done while it stays valid; it logs a new
-    /// one only in auto mode, where changing the numbers is the signal.
-    public func edited(weight: String, reps repsText: String, rir rirText: String, unit: Settings.Unit, autoLog: Bool = false) -> TrainingSet {
-        // Auto mode logs a set once its RIR is filled in too (the last field), so it doesn't log mid-entry.
+    /// The numbers as typed, out-of-range ones included (typedSet): what `problem` reads. A whole number typed wrong
+    /// is -1, which no rule lets through (the PWA's NaN). `autoLog`: auto mode with the RIR typed, which logs the set
+    /// once its RIR is filled in too (the last field), so it doesn't log mid-entry.
+    public func typed(weight: String, reps repsText: String, rir rirText: String, unit: Settings.Unit, autoLog: Bool = false, bodyweight: Bool = false) -> TrainingSet {
         let logging = done || (autoLog && !rirText.trimmingCharacters(in: .whitespaces).isEmpty)
-        let kg = weight == Self.display(kg: self.kg, unit: unit) ? self.kg : Self.kilograms(from: weight, unit: unit)
-        let reps = Self.wholeNumber(repsText)
-        let rir = Self.wholeNumber(rirText) ?? (logging && rirText.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : nil)
-        var next = self
-        next.kg = kg.flatMap { $0.isFinite && $0 >= 0 && $0 <= Limits.kg ? $0 : nil }
-        next.reps = reps.flatMap { $0 > 0 && $0 <= Limits.reps ? $0 : nil }
-        next.rir = rir.flatMap { $0 >= 0 && $0 <= Limits.rir ? $0 : nil }
-        next.done = false
-        next.done = logging && next.isValid
+        let whole = { (text: String) in text.trimmingCharacters(in: .whitespaces).isEmpty ? nil : Self.wholeNumber(text) ?? -1 }
+        var set = self
+        set.kg = weight == Self.display(kg: kg, unit: unit) ? kg ?? (logging && bodyweight ? 0 : nil) : Self.kilograms(from: weight, unit: unit)
+        set.reps = whole(repsText)
+        set.rir = whole(rirText) ?? (logging ? 0 : nil)
+        set.done = logging
+        return set
+    }
+
+    /// The set after editing its fields as typed (parseSetInput): only numbers in range are kept. Editing keeps a done
+    /// set done while it stays valid; it logs a new one only in auto mode, where changing the numbers is the signal.
+    public func edited(weight: String, reps: String, rir: String, unit: Settings.Unit, autoLog: Bool = false, bodyweight: Bool = false) -> TrainingSet {
+        let typed = typed(weight: weight, reps: reps, rir: rir, unit: unit, autoLog: autoLog, bodyweight: bodyweight)
+        var next = typed
+        next.kg = typed.kg.flatMap { $0.isFinite && $0 >= 0 && $0 <= Limits.kg ? $0 : nil }
+        next.reps = typed.reps.flatMap { $0 > 0 && $0 <= Limits.reps ? $0 : nil }
+        next.rir = typed.rir.flatMap { $0 >= 0 && $0 <= Limits.rir ? $0 : nil }
+        next.done = typed.done && next.isValid
         return next
     }
 

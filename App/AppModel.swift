@@ -369,7 +369,7 @@ final class AppModel {
             var started = false
             try training.updateActiveThrowing(exercise: exerciseId) { exercise in
                 guard let index = exercise.sets.firstIndex(where: { $0.id == setId }) else { return }
-                exercise.sets[index] = try exercise.sets[index].toggledDone()
+                exercise.sets[index] = try exercise.sets[index].toggledDone(bodyweight: LiftTable.isBodyOnly(exercise.name), unit: training.settings.unit)
                 started = exercise.sets[index].done
             }
             if started { training.startRest() }

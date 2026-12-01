@@ -68,6 +68,12 @@ final class WorkoutTests: XCTestCase {
         XCTAssertEqual(TrainingSet.display(kg: 60, unit: .kg), "60")
         XCTAssertThrowsError(try TrainingSet().toggledDone())
         XCTAssertEqual(try TrainingSet(kg: 40, reps: 5).toggledDone().rir, 0)
+        XCTAssertThrowsError(try TrainingSet(reps: 5).toggledDone()) { XCTAssertEqual($0.localizedDescription, "Enter weight first.") }
+        XCTAssertEqual(try TrainingSet(reps: 5).toggledDone(bodyweight: true).kg, 0, "the body alone")
+        XCTAssertEqual(set.typed(weight: "9999", reps: "5", rir: "1", unit: .kg).problem(), "Enter weight 0 to 5,000 kg.")
+        XCTAssertEqual(set.typed(weight: "60", reps: "x", rir: "1", unit: .kg).problem(), "Enter reps 1 to 1,000.")
+        XCTAssertEqual(TrainingSet(kg: 60).problem(), "Enter reps first.")
+        XCTAssertEqual(TrainingSet(kg: 60, reps: 5).problem(.lb), "Enter RIR 0 to 9.")
     }
 
     func testSidesPairCountAsOneSet() {
