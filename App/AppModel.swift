@@ -168,16 +168,23 @@ final class AppModel {
     @ObservationIgnored private let saver: TrainingSaver?
     @ObservationIgnored private var memo: [String: (stamp: AnyHashable, value: Any)] = [:]
     @ObservationIgnored private var memoSessions: [Session] = []
-    /// -dryRun (testing on a phone with real data, and the UI tests' TRACK_SEED): changes stay in memory and nothing
-    /// is saved; the rest alert and Live Activity still run (they hold no data, so they can be checked).
-    static let dryRun = ProcessInfo.processInfo.arguments.contains("-dryRun")
+    /// -dryRun (testing on a phone with real data, and the UI tests' TRACK_SEED) or the motion test's launch: changes
+    /// stay in memory and nothing is saved; the rest alert and Live Activity still run (they hold no data).
+    static let dryRun = ProcessInfo.processInfo.arguments.contains("-dryRun") || testLaunch
+    /// The motion test asked for this launch (MotionCheck.arm): read once and cleared, so the launch after is a normal
+    /// one. The saved file isn't opened at all (init), and the test's workouts are made in memory (TestSeed).
+    static let testLaunch: Bool = {
+        defer { UserDefaults.standard.removeObject(forKey: testKey) }
+        return UserDefaults.standard.bool(forKey: testKey)
+    }()
+    static let testKey = "track.motionTest"
 
-    init(file: TrainingFile? = try? TrainingFile.standard()) {
+    init(file: TrainingFile? = AppModel.testLaunch ? nil : (try? TrainingFile.standard())) {
         self.file = file
         saver = file.map { TrainingSaver(file: $0) }
         do {
             training = try file?.load() ?? Training()
-            if file == nil { loadError = "Track can’t save on this iPhone right now, so new workouts won’t be kept." }
+            if file == nil, !Self.dryRun { loadError = "Track can’t save on this iPhone right now, so new workouts won’t be kept." }
         } catch {
             training = Training()
             canSave = false

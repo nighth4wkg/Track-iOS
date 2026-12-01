@@ -117,8 +117,8 @@ struct SettingsScreen: View {
                 .readies { model.ready(MotionList()) }
                 Row(title: "Version", value: Self.version)
                     // Hidden, for checking motion on this iPhone: every motion run by itself on a copy that's never saved.
-                    .onLongPressGesture(minimumDuration: Self.holdForCheck) { MotionCheck.run(model) }
-                    .accessibilityAction(named: "Motion check") { MotionCheck.run(model) }
+                    .onLongPressGesture(minimumDuration: Self.holdForCheck) { MotionCheck.arm(model) }
+                    .accessibilityAction(named: "Motion test") { MotionCheck.arm(model) }
             }
         }
     }
@@ -166,7 +166,7 @@ struct SettingsScreen: View {
         }
     }
 
-    /// How long Version is held to start the motion check.
+    /// How long Version is held to set up the motion test.
     private static let holdForCheck = 1.0
 
     static var version: String {

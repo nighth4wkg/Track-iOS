@@ -405,9 +405,11 @@ final class Arming: NSObject, UIGestureRecognizerDelegate {
 
     @objc private func panned(_ pan: UIPanGestureRecognizer) {
         guard pan.state == .ended || pan.state == .cancelled else { return }
-        let x = pan.translation(in: pan.view).x, velocity = pan.velocity(in: pan.view).x
-        set(abs(velocity) > SidewaysPan.flick ? velocity < 0 : x < 0)
+        letGo(pan.translation(in: pan.view).x, pan.velocity(in: pan.view).x)
     }
+
+    /// Let go this far sideways at this speed (the motion test calls it too).
+    func letGo(_ x: CGFloat, _ velocity: CGFloat) { set(abs(velocity) > SidewaysPan.flick ? velocity < 0 : x < 0) }
 
     @objc private func held(_ hold: UILongPressGestureRecognizer) { if hold.state == .began { set(true) } }
 

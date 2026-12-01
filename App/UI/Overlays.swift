@@ -116,6 +116,9 @@ private struct SheetBox<Content: View>: View {
         .padding(.bottom, Space.s2)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, close)
+        .onReceive(NotificationCenter.default.publisher(for: MotionCheck.pulled)) { note in
+            if let y = note.object as? CGFloat { finger.y = y; pulling = true } else { letGo(finger.y, speed: 0, ahead: 0) }
+        }
     }
 
     private var drag: AnyGesture<DragGesture.Value> {
@@ -126,16 +129,13 @@ private struct SheetBox<Content: View>: View {
                 finger.y = max(0, $0.translation.height)
                 if !pulling { pulling = true }
             }
-            .onEnded { value in
-                let down = max(0, value.translation.height)
-                finger.speed = value.velocity.height
-                // Closing, it stays where the finger left it and goes down from there; let go short, it slides back.
-                if down > height * Self.closeShare || value.predictedEndTranslation.height - value.translation.height > height * Self.closeShare {
-                    close()
-                } else {
-                    pulling = false
-                }
-            })
+            .onEnded { letGo(max(0, $0.translation.height), speed: $0.velocity.height, ahead: $0.predictedEndTranslation.height - $0.translation.height) })
+    }
+
+    /// Closing, it stays where the finger left it and goes down from there; let go short, it slides back.
+    private func letGo(_ down: CGFloat, speed: CGFloat, ahead: CGFloat) {
+        finger.speed = speed
+        if down > height * Self.closeShare || ahead > height * Self.closeShare { close() } else { pulling = false }
     }
 }
 

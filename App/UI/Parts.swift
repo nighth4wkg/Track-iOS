@@ -51,8 +51,7 @@ struct Seg<Value: Hashable>: View {
     var moves = false
 
     var body: some View {
-        KnobRow(values: options.map(\.value), chosen: value, columns: columns,
-                choose: { next in if moves { Motion.tap { value = next } } else { value = next } }) { choice, lit in
+        KnobRow(values: options.map(\.value), chosen: value, columns: columns, choose: choose) { choice, lit in
             let text = options.first { $0.value == choice }?.text ?? ""
             Text(short ? String(text.prefix(1)) : text)
                 .type(.t14).fontWeight(.semibold).lineLimit(1)
@@ -67,7 +66,13 @@ struct Seg<Value: Hashable>: View {
         .sensoryFeedback(.selection, trigger: value)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
+        .onReceive(NotificationCenter.default.publisher(for: MotionCheck.tapped)) { note in
+            guard let (name, by) = note.object as? (String, Int), name == label, let at = options.firstIndex(where: { $0.value == value }) else { return }
+            choose(options[(at + by + options.count) % options.count].value)
+        }
     }
+
+    private func choose(_ next: Value) { if moves { Motion.tap { value = next } } else { value = next } }
 }
 
 /// Choices drawn as the nav pill is, in the page (the PWA's Tabs: Settings' sections): an icon over each name, the

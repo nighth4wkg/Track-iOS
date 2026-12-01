@@ -457,6 +457,11 @@ final class SetRowView: UIView {
 
     required init?(coder: NSCoder) { nil }
 
+    /// The motion test's finger on this row: its ✓ tapped, or a swipe let go `x` points sideways.
+    var benchSet: String? { state?.set.id }
+    func benchTap() { check.action() }
+    func benchSwipe(_ x: CGFloat) { arming?.letGo(x, 0) }
+
     func update(_ next: Input, model: AppModel) {
         self.model = model
         let was = state

@@ -3,357 +3,252 @@ import QuartzCore
 import os
 import TrackCore
 
-/// The motion check (Settings → About, hold Version): Track makes its own motions one after another, as the taps that
-/// cause them would, and measures each one's late frames at the screen's own rate (60 or 120 Hz). Nothing is attached
-/// to the app, so nothing else slows it (a test tool turns on accessibility, which adds to every update). It works on a
-/// copy of the training that's never saved (AppModel.beginBench) and puts the real one back after. The results show in
-/// a sheet and go to the device log ("Track", "motion"), a line a step. Find causes runs it twice more: every motion
-/// with where the main thread's time went from the change until it settled (Sampler, which slows frames a little), then
-/// every motion again with each screen empty (no tab, page, sheet or recap content, no cards), so a screen's own build
-/// shows against what's around it; iOS's keyboard is also timed on a plain field. The results share as text: no
-/// cable is needed.
+/// The motion test. Hold Version (Settings › About): the next launch opens no saved file, starts on 600 made-up
+/// workouts (TestSeed) that are never saved (AppModel.testLaunch), and runs this; the launch after is a normal one.
+/// Each step calls what its tap or drag calls; a drag gets its finger's distance frame by frame. Every step runs 5
+/// times: the first (cold) doesn't count, and it passes with no late frame in the 4 after. Failing steps run once more
+/// with the main thread sampled (Sampler). The results show in a sheet, with Copy.
 @MainActor
 final class MotionCheck {
     private(set) static var running = false
-    /// -dryRun -motionCheck: the check runs by itself after launch, so it's measured with no test tool ever attached.
-    static let onLaunch = AppModel.dryRun && ProcessInfo.processInfo.arguments.contains("-motionCheck")
+    /// -dryRun -motionCheck too: the same test, from the launch arguments.
+    static let onLaunch = AppModel.testLaunch || AppModel.dryRun && ProcessInfo.processInfo.arguments.contains("-motionCheck")
     private static let log = Logger(subsystem: "Track", category: "motion")
     private let model: AppModel
     private let meter = Meter()
-    private let causes: Bool
-    private var rows: [MotionRow] = []
-    /// The training as the check began: every run opens the same split, past workout and lift (each run adds a workout).
-    private var base: Training?
+    private var names: [String] = []
+    private var runs: [String: [Run]] = [:]
+    private var found: [String: Sampler.Found] = [:]
+    private var sampling = false
     /// ms from the process starting to the first screen, at this launch (TrackApp).
     static var launch: Int?
-    /// The plain check runs every motion this many times and keeps the middle run: one run's numbers vary.
-    private static let runs = 3
+    private static let rounds = 5
+    /// A frame more than this after the one before is late (s): 60 Hz is 16.7 ms.
+    private static let late = 0.018
 
-    private init(_ model: AppModel, causes: Bool) { (self.model, self.causes) = (model, causes) }
+    /// One run of a step: late frames, the longest gap between frames, and the change to its first commit (ms).
+    struct Run { let late: Int, worst: Int, first: Int }
 
-    static func run(_ model: AppModel, causes: Bool = false) {
+    private init(_ model: AppModel) { self.model = model }
+
+    /// Hold Version: the next launch is the test.
+    static func arm(_ model: AppModel) {
+        UserDefaults.standard.set(true, forKey: AppModel.testKey)
+        model.show("Reopen Track to test")
+    }
+
+    static func run(_ model: AppModel) {
         guard !running else { return }
         running = true
-        let (tab, pages) = (model.tab, model.pages)
-        if causes { Sampler.install(always: true) }
         Task { @MainActor in
-            let check = MotionCheck(model, causes: causes)
-            let kept = model.beginBench()
-            // Each tab drawn once first, unmeasured: else the first pass alone timed a tab's first build (build 125's
-            // History 54 ms, 17 in the old-way pass, same code), and passes compared unfairly.
-            await Self.cycleTabs(model)
-            if !causes {
-                var passes: [[MotionRow]] = []
-                for _ in 0..<runs {
-                    check.rows = []
-                    await check.all()
-                    check.reset()
-                    passes.append(check.rows)
-                }
-                check.rows = middle(passes)
-            } else {
-                await check.all()
-                check.reset()
-                await check.plainKeyboard()
-                // No ", empty" pass any more (to build 126): every screen empty was smooth, so the waits are each
-                // screen's content; it made the check a third longer.
+            let check = MotionCheck(model)
+            for _ in 0..<rounds { await check.round() }
+            let failing = Set(check.rows.filter { !$0.pass }.map(\.name))
+            if !failing.isEmpty {
+                Sampler.install(always: true)
+                check.sampling = true
+                await check.round()
                 Sampler.uninstall()
-                Sampler.found = [:]
+                check.found = check.found.filter { failing.contains($0.key) }
             }
             check.meter.stop()
-            check.reset()
-            model.endBench(kept)
-            model.tab = tab; model.pages = pages
             running = false
             let rate = keyWindow?.screen.maximumFramesPerSecond ?? 60
             log.log("motion done: \(check.rows.count) steps at \(rate) Hz")
-            model.present(MotionResults(rows: check.rows, rate: rate, causes: causes), tall: true)
+            model.present(MotionResults(rows: check.rows, rate: rate), tall: true)
         }
     }
 
-    /// Each tab shown once, unmeasured.
-    private static func cycleTabs(_ model: AppModel) async {
-        model.workoutOpen = false
-        for tab in AppTab.allCases {
-            model.go(tab)
-            await pause(Motion.travel)
-        }
+    private var rows: [MotionRow] {
+        names.map { MotionRow(name: $0, runs: Array((runs[$0] ?? []).dropFirst()), found: found[$0]) }
     }
 
-    /// Each motion's middle run by its worst late frame, with every run's worst (motions in the order first seen).
-    private static func middle(_ passes: [[MotionRow]]) -> [MotionRow] {
-        var names: [String] = []
-        for row in passes.joined() where !names.contains(row.name) { names.append(row.name) }
-        return names.compactMap { name in
-            let runs = passes.compactMap { $0.first { $0.name == name } }
-            let worst = { (row: MotionRow) in row.late.max() ?? 0 }
-            guard var row = runs.sorted(by: { worst($0) < worst($1) }).dropFirst(runs.count / 2).first else { return nil }
-            row.runs = runs.map(worst)
-            return row
-        }
+    /// Every step once, on a copy of the training as the test began (AppModel.beginBench: nothing saved).
+    private func round() async {
+        let kept = model.beginBench()
+        await all()
+        model.bench = nil; model.sheets = []; model.workoutOpen = false
+        model.endBench(kept)
+        model.go(.home)
+        await Self.pause(Motion.travel)
     }
 
-    /// Nothing over the pages, no workout shown.
-    private func reset() {
-        model.bench = nil; model.confirm = nil; model.toast = nil; model.finished = nil
-        model.workoutOpen = false; model.sheets = []
-    }
-
-    /// iOS's keyboard on a plain field with the set fields' keys, out of sight: what showing it costs without Track's.
-    private func plainKeyboard() async {
-        guard let window = keyWindow else { return }
-        let field = UITextField(frame: CGRect(x: 0, y: -Size.control, width: Size.control, height: Size.control))
-        field.keyboardType = .decimalPad
-        window.addSubview(field)
-        await step("Keyboard up, plain field", settle: 1.2) { field.becomeFirstResponder() }
-        await step("Keyboard down, plain field", settle: 1.2) { field.resignFirstResponder() }
-        field.removeFromSuperview()
-    }
-
-    /// One motion: what was late from the change until it settled.
-    private func step(_ title: String, settle given: Double? = nil, ready: (() -> Void)? = nil, _ change: () -> Void) async {
-        let name = title
+    /// One step: from the change until it settled, every gap between frames and when its first frame was committed.
+    private func step(_ name: String, settle: Double = Motion.travel + tail, ready: (() -> Void)? = nil, _ change: () async -> Void) async {
+        if !names.contains(name) { names.append(name) }
         // As a finger does: what the button opens is readied as it's held, a tap's time before the tap (Readies).
         if let ready {
             ready()
             await Self.pause(Self.held)
         }
-        // The move and a moment after it: late frames come in its first frames, a settled one just after it ends.
-        let settle = given ?? Motion.travel + Self.tail
         await Self.pause(Self.tail)
         _ = meter.take()
-        _ = Sampler.takeMarks()
-        // Finding causes (or -probe): where the main thread's time went, the whole time it's watched.
-        Sampler.begin("motion \(name)", for: causes ? settle : Self.sampled)
-        Self.log.log("start \(name, privacy: .public)") // when the change happened, for lining up a screen recording
+        Sampler.begin(name, for: settle)
+        var first = 0
         let start = CACurrentMediaTime()
-        meter.since = start
-        change()
+        // After Core Animation's commit (its observer comes before the last order): the change's first frame handed over.
+        let commit = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false, CFIndex.max) { _, _ in
+            first = Int(((CACurrentMediaTime() - start) * 1000).rounded())
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), commit, .commonModes)
+        await change()
         await Self.pause(settle)
-        let frames = meter.take()
-        let late = frames.filter(\.moving).map(\.late), after = frames.filter { !$0.moving }.map(\.late)
-        // When each late frame and each note came, from the change (ms): which work landed in which frame.
-        let since = { (t: CFTimeInterval) in Int(((t - start) * 1000).rounded()) }
-        let lates: [(Int, String)] = frames.map { (since($0.at), $0.moving ? "late \($0.late)" : "late \($0.late) settled") }
-        let notes: [(Int, String)] = Sampler.takeMarks().map { (since($0.at), $0.text) }
-        let timeline = (lates + notes)
-            .sorted { $0.0 < $1.0 }.map { "\($0.0) \($0.1)" }
-        // The sampler's report comes in once its window has closed, a moment after.
-        if causes { await Self.pause(Self.reported) }
-        rows.append(MotionRow(name: name, late: late, after: after, found: Sampler.found.removeValue(forKey: "motion \(name)"), timeline: causes ? timeline : []))
-        Self.log.log("motion \(name, privacy: .public): \(late.map { "\($0)" }.joined(separator: " "), privacy: .public)")
+        let gaps = meter.take()
+        let run = Run(late: gaps.filter { $0 > Self.late }.count, worst: Int(((gaps.max() ?? 0) * 1000).rounded()), first: first)
+        runs[name, default: []].append(run)
+        if sampling {
+            await Self.pause(Self.reported)
+            found[name] = Sampler.found.removeValue(forKey: name)
+        }
+        Self.log.log("motion \(name, privacy: .public): \(run.late) late, worst \(run.worst) ms, first \(run.first) ms")
     }
 
     /// `readied` where the app's button readies it (Readies).
-    private func sheet<V: View>(_ name: String, tall: Bool = false, readied: Bool = true, _ make: @escaping () -> V) async {
-        await step("\(name) opens", ready: readied ? { self.model.ready(make(), tall: tall) } : nil) { model.present(make(), tall: tall) }
+    private func sheet<V: View>(_ name: String, tall: Bool = false, _ make: @escaping () -> V) async {
+        await step("\(name) opens", ready: { self.model.ready(make(), tall: tall) }) { model.present(make(), tall: tall) }
         await step("\(name) closes") { if let id = model.sheets.last?.id { model.dismiss(id) } }
     }
 
-    /// The first frames, where the late ones are (with -probe).
-    private static let sampled = 0.25
-    /// Before each step and after its move: what the one before left settles (was 0.3 s before and 1 s a step).
+    /// A finger moving for `seconds`: `each` gets how far along it is (0 to 1) on every frame, and 1 at the end.
+    private func drag(_ each: @escaping (CGFloat) -> Void) async {
+        let start = CACurrentMediaTime()
+        meter.each = { each(CGFloat(min(1, (CACurrentMediaTime() - start) / Self.dragging))) }
+        await Self.pause(Self.dragging)
+        meter.each = nil
+        each(1)
+    }
+
+    /// Before each step and after its move: what the one before left settles.
     private static let tail = 0.2
     /// A tap's time from finger down to up (~100-150 ms), with a readied page or sheet.
     private static let held = 0.12
     /// How long the sampler takes to report a window.
     private static let reported = 0.25
+    /// The keyboard's move and a moment after.
+    private static let keyboard = 1.2
+    /// A finger's drag from touch to let go.
+    private static let dragging = 0.3
+    /// Back swipes let go at these shares of the screen's width.
+    private static let swipes: [CGFloat] = [0.2, 0.6]
+    /// A set row's swipe left (pt), as the History list's scroll and the sheet's pull are shares of the screen.
+    private static let swipe: CGFloat = 120
+    private static let pull: CGFloat = 0.5, scrolled: CGFloat = 1.5
+    private static let query = "Bench"
 
     private static func pause(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
 
     private func all() async {
-        model.workoutOpen = false
-        let training = base ?? model.training
-        base = training
-        let tabs: [(String, AppTab)] = [("History", .history), ("Progress", .progress), ("Rank", .rank), ("Home", .home)]
-        for (name, tab) in tabs {
-            await step("Tab \(name)") { model.go(tab) }
-            if tab == .history { await calendar() }
+        let screen = keyWindow?.bounds.size ?? .zero
+        // 1-7: the workout.
+        guard let split = model.training.splits.first(where: { $0.exercises.count > 1 }) else { return }
+        await step("Start workout", settle: Self.keyboard, ready: { self.model.ready(workout: split) }) { model.start(split) }
+        guard let cards = model.training.active?.exercises, cards.count > 1, cards[0].sets.count > 2 else { return }
+        let sets = cards[0].sets.map(\.id)
+        model.update(moving: false) { training in training.updateActive(exercise: cards[0].id) { exercise in Self.fill(&exercise, only: sets[0]) } }
+        await step("Tick set 1") { row(sets[0])?.benchTap() }
+        await step("Set 2 kg, keyboard up", settle: Self.keyboard) { model.bench = .focus("\(sets[1]).kg") }
+        await step("Keyboard down", settle: Self.keyboard) { model.bench = .focus(nil) }
+        await step("Swipe set 3") { row(sets[2])?.benchSwipe(-Self.swipe) }
+        await step("Delete set 3") { row(sets[2])?.benchTap() }
+        await step("Open card 2") { model.bench = .card(cards[1].id) }
+        await step("Card 2 options") { model.present(ExerciseOptions(exerciseId: cards[1].id)) }
+        await step("Options swiped down") {
+            await drag { MotionCheck.pull(screen.height * Self.pull * $0) }
+            MotionCheck.pull(nil)
         }
-        await step("Settings page", ready: { self.model.ready(.settings) }) { model.open(.settings) }
-        await step("Settings back") { model.back() }
-        if let split = training.splits.first {
-            await step("Split page", ready: { self.model.ready(.split(split.id)) }) { model.open(.split(split.id)) }
-            await step("Split back") { model.back() }
+        for share in Self.swipes {
+            if !model.workoutOpen { model.workoutOpen = true; await Self.pause(Motion.travel + Self.tail) }
+            await step("Back swipe \(Int(share * 100))%") { if BackPan.goes(screen.width * share, 0) { model.workoutOpen = false } }
         }
-        if let session = training.sessions.first {
-            await step("Past workout page", ready: { self.model.ready(.session(session.id)) }) { model.open(.session(session.id)) }
-            await step("Past workout back") { model.back() }
-            if let lift = session.exercises.first?.name {
-                await step("Lift page", ready: { self.model.ready(.lift(lift)) }) { model.open(.lift(lift)) }
-                await step("Lift back") { model.back() }
-            }
+        // History, Progress, a tab and the picker.
+        await step("Tab History") { model.go(.history) }
+        let field = Self.find(UITextField.self)
+        _ = field?.becomeFirstResponder()
+        await Self.pause(Self.keyboard)
+        await step("History search") { field?.insertText(Self.query) }
+        if let field { field.selectedTextRange = field.textRange(from: field.beginningOfDocument, to: field.endOfDocument) }
+        field?.deleteBackward()
+        _ = field?.resignFirstResponder()
+        await Self.pause(Self.keyboard)
+        await step("History month") { MonthGrid.bench("History", .month(-1)) }
+        if let scroll = Self.scroller(of: field) {
+            let top = scroll.contentOffset.y, far = min(screen.height * Self.scrolled, scroll.contentSize.height - scroll.bounds.height)
+            await step("History scroll") { await drag { scroll.contentOffset.y = top + far * $0 } }
+            scroll.contentOffset.y = top
         }
-        await sheet("New split sheet") { NewSplitSheet() }
-        await sheet("Exercise picker", tall: true) { ExercisePicker { _ in } }
-        let settings = training.settings
-        await sheet("Rest timer list") { RestList() }
-        await sheet("Custom rest") { CustomRest(seconds: settings.restSeconds) }
-        await sheet("Motion list") { MotionList() }
-        await sheet("Privacy") { PrivacyPage() }
-        await sheet("Badges", tall: true) { QuestList() }
-        await sheet("Level help") { XpHelp() }
-        await step("Date picker opens") { model.present(DateSheet(label: "Date", key: .constant(dayKey(nowMillis())), range: Date.distantPast...Date())) }
-        await step("Date picker: previous month") { MonthGrid.bench("Date", .month(-1)) }
-        await step("Date picker: next month") { MonthGrid.bench("Date", .month(1)) }
-        await step("Date picker: a day picked (closes)") { MonthGrid.bench("Date", .day(1)) }
-        if let counted = training.sessions.countedNames().first { await sheet("Counts for") { CountsFor(row: counted) } }
-        await step("Question opens") { model.confirm = Confirm(title: "Motion check", message: "Nothing changes.", label: "OK") {} }
-        await step("Question closes") { model.confirm = nil }
-        await step("Toast shows") { model.show("Motion check.") }
-        await step("Toast goes") { model.toast = nil }
-        await workout()
+        await step("Tab Progress") { model.go(.progress) }
+        let segs = ["Period", "Measure", "Sort exercises"]
+        for seg in segs { await step(seg) { MotionCheck.tap(seg, by: 1) } }
+        for seg in segs { MotionCheck.tap(seg, by: -1) }
+        await Self.pause(Motion.travel)
+        await step("Tab Home") { model.go(.home) }
+        await sheet("Picker", tall: true) { ExercisePicker { _ in } }
     }
 
-    /// History's calendar, on the History tab: a month back and forward, a day picked (the list shows only it) and
-    /// picked again (all of them).
-    private func calendar() async {
-        await step("Calendar: previous month") { MonthGrid.bench("History", .month(-1)) }
-        await step("Calendar: next month") { MonthGrid.bench("History", .month(1)) }
-        await step("Calendar: a day picked") { MonthGrid.bench("History", .day(1)) }
-        await step("Calendar: the day again (all)") { MonthGrid.bench("History", .day(1)) }
+    /// The set's row on screen.
+    private func row(_ id: String) -> SetRowView? { Self.find(SetRowView.self) { $0.benchSet == id } }
+
+    private static func find<T: UIView>(_ type: T.Type, _ match: (T) -> Bool = { _ in true }) -> T? {
+        func look(_ view: UIView) -> T? {
+            if let found = view as? T, match(found) { return found }
+            for sub in view.subviews { if let found = look(sub) { return found } }
+            return nil
+        }
+        guard let window = keyWindow else { return nil }
+        return look(window)
     }
 
-    private func workout() async {
-        if model.training.active == nil {
-            guard let split = model.training.splits.first(where: { !$0.exercises.isEmpty }) else { return }
-            await step("Start workout", settle: 1.5, ready: { self.model.ready(workout: split) }) { model.start(split) }
-        } else {
-            await step("Continue workout", settle: 1.5) { model.workoutOpen = true }
-        }
-        guard let cards = model.training.active?.exercises.map(\.id), let first = cards.first else { return }
-        for (index, id) in cards.enumerated().prefix(8) { await step("Open card \(index + 1)") { model.bench = .card(id) } }
-        await step("Open card 1 again") { model.bench = .card(first) }
-        // The page by finger: down (header away, the jump key up), the key back to the set, down again, back to the top.
-        await step("Scroll down", settle: 1.5) { model.bench = .scroll(down: true) }
-        await step("Jump key", settle: 1.5) { model.bench = .jump }
-        await step("Scroll down again", settle: 1.5) { model.bench = .scroll(down: true) }
-        await step("Scroll to top", settle: 1.5) { model.bench = .scroll(down: false) }
-
-        await step("Add set") { model.update { $0.updateActive(exercise: first) { $0 = $0.addingSet() } } }
-        if let set = model.training.active?.exercises.first?.sets.last {
-            await step("Remove set (toast)") { model.removeSet(set.id, in: first) }
-            await step("Undo remove set") { model.toast?.undo?(); model.toast = nil }
-        }
-        if let set = model.training.active?.exercises.first?.sets.first(where: { !$0.done }) {
-            await step("Keyboard up", settle: 1.2) { model.bench = .focus("\(set.id).kg") }
-            await step("Keyboard down", settle: 1.2) { model.bench = .focus(nil) }
-            model.update(moving: false) { training in training.updateActive(exercise: first) { exercise in Self.fill(&exercise, only: set.id) } }
-            await step("Mark set done (rest starts)", settle: 1.2) { model.toggle(set: set.id, in: first) }
-        }
-        await step("Rest +15 s") { model.shiftRest(by: 15) }
-        await step("Rest −15 s") { model.shiftRest(by: -15) }
-        // With no rest running, Skip only puts the Live Activity right, which the check leaves alone.
-        if model.training.restUntil != nil { await step("Rest skip") { model.skipRest() } }
-        await sheet("Rename workout") { RenameWorkout(name: self.model.training.active?.name ?? "") }
-        // A card's last set done: its ✓, a beat, then the next card opens and the page glides to it.
-        if cards.count > 1, let last = model.training.active?.exercises.first?.sets.last(where: { !$0.done }) {
-            model.update(moving: false) { training in
-                training.updateActive(exercise: first) { exercise in
-                    Self.fill(&exercise, only: nil)
-                    if let index = exercise.sets.firstIndex(where: { $0.id == last.id }) { exercise.sets[index].done = false }
-                }
-            }
-            await Self.pause(0.7)
-            await step("Card's last set done (next opens)", settle: 2) { model.toggle(set: last.id, in: first) }
-        }
-        await sheet("Exercise options", readied: false) { ExerciseOptions(exerciseId: first) }
-        await sheet("Workout options", readied: false) { WorkoutOptions(arrange: {}) }
-        if cards.count > 1, let last = model.training.active?.exercises.last {
-            await step("Arrange exercises") { model.bench = .arrange(true) }
-            await step("Arrange: a card moved") {
-                model.update(moving: false) { training in
-                    guard let moved = training.active?.exercises.moved(0, to: 1) else { return }
-                    training.active?.exercises = moved
-                }
-            }
-            await step("Done arranging") { model.bench = .arrange(false) }
-            await step("Remove exercise (toast)") { model.removeExercise(last) }
-            await step("Undo remove exercise") { model.toast?.undo?(); model.toast = nil }
-        }
-        await step("Keep for later", settle: 1.2) { model.workoutOpen = false }
-        await step("Continue workout again", settle: 1.5) { model.workoutOpen = true }
-        model.update(moving: false) { training in
-            guard var active = training.active else { return }
-            for index in active.exercises.indices { Self.fill(&active.exercises[index], only: nil) }
-            training.active = active
-        }
-        await Self.pause(0.7)
-        await step("Finish (recap)", settle: 2) { model.finish() }
-        await step("Recap closes", settle: 1.2) { model.finished = nil; model.go(.home, swapping: false) }
+    private static func scroller(of view: UIView?) -> UIScrollView? {
+        view.flatMap { $0 as? UIScrollView ?? scroller(of: $0.superview) }
     }
 
-    /// Numbers in a set (or every set, done) so it can be marked done; ones already typed stay.
-    nonisolated private static func fill(_ exercise: inout Exercise, only id: String?) {
-        for index in exercise.sets.indices where id == nil || exercise.sets[index].id == id {
+    /// The top sheet pulled down this far by the test's finger, nil to let go (SheetBox).
+    static let pulled = Notification.Name("MotionCheck.pulled")
+    static func pull(_ y: CGFloat?) { NotificationCenter.default.post(name: pulled, object: y) }
+    /// The choice `by` places along in the Seg with this label, as its tap (Seg).
+    static let tapped = Notification.Name("MotionCheck.tapped")
+    static func tap(_ label: String, by: Int) { NotificationCenter.default.post(name: tapped, object: (label, by)) }
+
+    /// Numbers in a set so it can be marked done; ones already typed stay.
+    nonisolated private static func fill(_ exercise: inout Exercise, only id: String) {
+        for index in exercise.sets.indices where exercise.sets[index].id == id {
             exercise.sets[index].kg = exercise.sets[index].kg ?? 20
             exercise.sets[index].reps = exercise.sets[index].reps ?? 8
-            if id == nil { exercise.sets[index].done = true }
         }
     }
 }
 
-/// A motion and its late frames (ms past their time).
+/// A step's warm runs and, failing, where the main thread's time went in its sampled run.
 struct MotionRow: Identifiable {
     let id = UUID()
     let name: String
-    let late: [Int]
-    /// Late frames once nothing moved any more (work after the motion): not seen, but the main thread was busy.
-    var after: [Int] = []
-    /// The plain check runs every motion three times: each run's worst late frame (0 smooth); this row is the middle run.
-    var runs: [Int] = []
-    /// Finding causes: where the main thread's time went.
-    var found: Sampler.Found?
-    /// Finding causes: each late frame and note, ms from the change.
-    var timeline: [String] = []
-    var summary: String { late.isEmpty ? "Smooth" : "\(late.count) late, worst \(late.max() ?? 0) ms" }
-    /// Under the motion, in small type: each run's worst, late frames after it settled, the busy time and its libraries.
-    var cause: String? {
-        var parts: [String] = []
-        if runs.count > 1 { parts.append("Runs \(Self.numbers(runs, " / ")) ms") }
-        if !after.isEmpty { parts.append("\(after.count) late after it settled") }
-        if let found {
-            let libraries: String = Self.list(found.libraries.prefix(Self.shown), ", ")
-            parts.append(found.libraries.isEmpty ? "Busy \(found.busy) ms" : "Busy \(found.busy) ms: \(libraries)")
-        }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    let runs: [MotionCheck.Run]
+    let found: Sampler.Found?
+    var pass: Bool { runs.allSatisfy { $0.late == 0 } }
+    var summary: String {
+        let late = runs.map(\.late).reduce(0, +), worst = runs.map(\.worst).max() ?? 0, first = runs.map(\.first).max() ?? 0
+        return "\(pass ? "PASS" : "FAIL") · \(late) late · worst \(worst) ms · first \(first) ms"
     }
-
-    private static func numbers(_ values: [Int], _ separator: String) -> String {
-        values.map { String($0) }.joined(separator: separator)
+    var cause: String? {
+        guard let found else { return nil }
+        let ours: [String] = found.ours.prefix(Self.shown).map { "\($0.0) \($0.1)" }
+        return "Busy \(found.busy) ms: \(ours.joined(separator: ", "))"
+    }
+    var text: String {
+        guard let cause else { return "\(name): \(summary)" }
+        return "\(name): \(summary)\(dot)\(cause)"
     }
     private static let shown = 3
-
-    /// Everything, for sharing.
-    var text: String {
-        var head: String = late.isEmpty ? "\(name): smooth" : "\(name): \(Self.numbers(late, " ")) ms late"
-        if runs.count > 1 { head += ", runs' worst \(Self.numbers(runs, "/"))" }
-        if !after.isEmpty { head += ", after it settled \(Self.numbers(after, " ")) ms" }
-        var lines = [head]
-        if let found {
-            lines.append("  busy \(found.busy) ms")
-            for (title, list) in [("by library", found.libraries), ("Track's own", found.ours), ("innermost", found.leaves)] where !list.isEmpty {
-                lines.append("  \(title): " + Self.list(list[...], "; "))
-            }
-        }
-        if !timeline.isEmpty { lines.append("  timeline: " + timeline.joined(separator: "; ")) }
-        return lines.joined(separator: "\n")
-    }
-
-    private static func list(_ items: ArraySlice<(String, Int)>, _ separator: String) -> String {
-        items.map { "\($0.0) \($0.1)" }.joined(separator: separator)
-    }
 }
 
-/// Late frames as they happen: each refresh that came more than half a frame after its time.
+/// Every frame's gap from the one before (s), while the test runs.
 @MainActor
 private final class Meter: NSObject {
     private var link: CADisplayLink?
     private var last: CFTimeInterval = 0
-    /// Each late frame: ms past its time, when it came, and whether something was still moving (seen) or not.
-    private var late: [(late: Int, at: CFTimeInterval, moving: Bool)] = []
-    /// When the motion's change was made.
-    var since: CFTimeInterval = 0
+    private var gaps: [Double] = []
+    /// On every frame: the test's finger.
+    var each: (() -> Void)?
 
     override init() {
         super.init()
@@ -361,46 +256,32 @@ private final class Meter: NSObject {
     }
 
     @objc private func tick(_ link: CADisplayLink) {
-        defer { last = link.timestamp }
-        let gap = link.timestamp - last, slot = link.targetTimestamp - link.timestamp
-        if last > 0, gap > slot * 1.5 { late.append((Int(((gap - slot) * 1000).rounded()), link.timestamp, link.timestamp - since < Motion.settled || Self.animating())) }
+        if last > 0 { gaps.append(link.timestamp - last) }
+        last = link.timestamp
+        each?()
     }
 
-    /// A Core Animation move still running in any of the app's windows (looked at only when a frame was late). SwiftUI's
-    /// own moves don't show here: the motion's first Motion.settled counts as moving whatever runs.
-    private static func animating() -> Bool {
-        func moving(_ layer: CALayer) -> Bool { layer.animationKeys()?.isEmpty == false || (layer.sublayers ?? []).contains(where: moving) }
-        return UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).contains { moving($0.layer) }
-    }
-
-    func take() -> [(late: Int, at: CFTimeInterval, moving: Bool)] {
-        defer { late = [] }
-        return late
+    func take() -> [Double] {
+        defer { gaps = [] }
+        return gaps
     }
 
     /// The link holds the meter until stopped.
     func stop() { link?.invalidate() }
 }
 
-/// The motion check's results: every motion, smooth or how late its frames were.
+/// The motion test's results: a line a step, and Copy.
 struct MotionResults: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.closeSheet) private var close
     let rows: [MotionRow]
     let rate: Int
-    let causes: Bool
 
     var body: some View {
-        let late = rows.filter { !$0.late.isEmpty }.count
-        SheetFrame(title: "Motion check", subtitle: "\(rows.count) motions at \(rate) Hz" + dot + (late == 0 ? "all smooth" : "\(late) with late frames")) {
-            if causes {
-                Text("Finding causes slows frames a little: compare a motion with its empty one, not with a plain check.")
-                    .type(.t14).foregroundStyle(Palette.muted).padding(.top, Space.s3)
-            }
+        SheetFrame(title: "Motion test", subtitle: "\(rows.filter(\.pass).count) of \(rows.count) pass\(dot)\(rate) Hz") {
             RowCard {
                 ForEach(rows) { row in
                     VStack(alignment: .leading, spacing: 0) {
-                        Row(title: row.name, value: row.summary, color: row.late.isEmpty ? Palette.muted : Palette.danger)
+                        Row(title: row.name, value: row.summary, color: row.pass ? Palette.muted : Palette.danger)
                         if let cause = row.cause {
                             Text(cause).type(.t12).foregroundStyle(Palette.muted)
                                 .padding([.horizontal, .bottom], Space.s4).padding(.top, -Space.s2)
@@ -409,28 +290,19 @@ struct MotionResults: View {
                 }
             }
             .padding(.top, Space.s3)
-            VStack(spacing: Space.s3) {
-                ShareLink(item: report) { Text("Share results") }.buttonStyle(PrimaryStyle())
-                if !causes {
-                    Button("Find causes") {
-                        close()
-                        MotionCheck.run(model, causes: true)
-                    }
-                    .buttonStyle(SecondaryStyle())
-                }
-            }
-            .padding(.top, Space.s4)
+            Button("Copy") { UIPasteboard.general.string = report; model.show("Copied") }
+                .buttonStyle(PrimaryStyle())
+                .padding(.top, Space.s4)
         }
     }
 
-    /// The results as text, with the phone and build, to send from the share sheet.
+    /// The results as text, with the phone and build.
     private var report: String {
         var system = utsname()
         uname(&system)
         let device = withUnsafeBytes(of: system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
-        var head = "Track \(SettingsScreen.version) motion check" + (causes ? ", causes" : "")
-            + " · \(device) iOS \(UIDevice.current.systemVersion) · \(rate) Hz"
-        if let launch = MotionCheck.launch { head += " · launch \(launch) ms to first screen" }
+        var head = "Track \(SettingsScreen.version) motion test · \(device) iOS \(UIDevice.current.systemVersion) · \(rate) Hz"
+        if let launch = MotionCheck.launch { head += " · launch \(launch) ms" }
         return ([head] + rows.map(\.text)).joined(separator: "\n")
     }
 }

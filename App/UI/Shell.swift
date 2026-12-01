@@ -259,12 +259,14 @@ extension View {
     /// A swipe right from anywhere goes back (the PWA's swipe back), at once when let go far or fast enough. Not while
     /// a row is armed (its swipe right disarms it) or a grip is held.
     func swipeBack(_ on: Bool, back: @escaping () -> Void) -> some View {
-        gesture(BackPan(on: on, onEnd: { x, velocity in if x > BackPan.distance || velocity > BackPan.flick { back() } }))
+        gesture(BackPan(on: on, onEnd: { if BackPan.goes($0, $1) { back() } }))
     }
 }
 
 struct BackPan: UIGestureRecognizerRepresentable {
     static let distance: CGFloat = 64, flick: CGFloat = 600
+    /// Let go this far right at this speed, it goes back (the motion test calls it too).
+    static func goes(_ x: CGFloat, _ velocity: CGFloat) -> Bool { x > distance || velocity > flick }
     /// An arrange grip held (ArrangeList): its drag is the finger's, whichever way it goes.
     @MainActor static var holding = false
     let on: Bool
