@@ -190,7 +190,7 @@ extension CGFloat {
 }
 
 /// A gradient-backed view: its gradient resizes with it in a UIKit animation.
-final class Shade: UIView {
+class Shade: UIView {
     override class var layerClass: AnyClass { CAGradientLayer.self }
     var gradient: CAGradientLayer { layer as! CAGradientLayer }
 }

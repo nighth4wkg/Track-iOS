@@ -25,6 +25,8 @@ public struct Lift: Decodable, Sendable {
     public let bodyweight: Double?
     /// More parts whose rank groups it counts toward (full-body lifts).
     public let also: [String]?
+    /// The Track exercise a bare name of this lift imports as ("Squat (Barbell)": Back squat).
+    let defaultName: String?
 
     public var helps: [String] { helpsList ?? [] }
     /// The rank group it counts toward (Chest, Back, Shoulders, Arms, Legs), or nil (Core).
@@ -36,7 +38,7 @@ public struct Lift: Decodable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, part, helpsList = "helps", match, at, perSide, machine, cable, gear, pair, bodyweight, also
+        case id, name, part, helpsList = "helps", match, at, perSide, machine, cable, gear, pair, bodyweight, also, defaultName = "default"
     }
 }
 

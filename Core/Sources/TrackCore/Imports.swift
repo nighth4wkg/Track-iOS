@@ -6,9 +6,13 @@ public enum Imports {
     /// The apps whose exports import, each removable as a whole in Settings › Data.
     public static let apps = ["Strong", "Hevy"]
 
+    /// A minute in ms.
+    private static let minute = 60_000
+
     /// A workout's start minute and name: the same workout, however it arrived.
-    static func key(_ session: Session) -> String {
-        "\(session.startedAt / 60_000)|\(session.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
+    static func key(_ session: Session) -> String { key(session.startedAt, session.name) }
+    static func key(_ startedAt: Int, _ name: String) -> String {
+        "\(startedAt / minute)|\(name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
     }
 
     /// The history with an import's workouts added, skipping any already here, newest first.

@@ -170,6 +170,8 @@ struct SheetFrame<Content: View>: View {
     var subtitle: String?
     /// What stays under the title (a search and its filters): scrolled away, it slid half under the title.
     var pinned: AnyView? = nil
+    /// What stays at the bottom (the PWA's sheet foot: an import's Import button).
+    var foot: AnyView? = nil
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -199,6 +201,7 @@ struct SheetFrame<Content: View>: View {
                     .padding(.horizontal, Space.s4).padding(.bottom, Space.s4)
             }
             .scrollDismissesKeyboard(.interactively).scrollBounceBehavior(.basedOnSize)
+            if let foot { foot.padding(.horizontal, Space.s4).padding(.bottom, Space.s4) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

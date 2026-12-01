@@ -88,21 +88,20 @@ struct SettingsScreen: View {
     private var data: some View {
         let imports = Imports.apps.map { app in (app: app, count: model.training.sessions.filter { $0.from == app }.count) }.filter { $0.count > 0 }
         return VStack(alignment: .leading, spacing: Space.s3) {
-            if !imports.isEmpty {
-                Text("Import").type(.t14).foregroundStyle(Palette.muted)
-                RowCard {
-                    // It removes, so it shows the trash, not a chevron to a page.
-                    ForEach(imports, id: \.app) { done in
-                        Button { removeImport(done.app) } label: {
-                            Row(title: "From \(done.app)", value: count(done.count, "workout"), chevron: true, icon: .trash, height: Size.controlRow)
-                        }
-                        .buttonStyle(RowStyle())
-                        .accessibilityLabel("Remove workouts from \(done.app)")
+            Text("Import").type(.t14).foregroundStyle(Palette.muted)
+            RowCard {
+                Button { model.present(ImportHistory()) } label: { Row(title: "Import history", value: "", chevron: true, height: Size.controlRow) }
+                    .buttonStyle(RowStyle())
+                // It removes, so it shows the trash, not a chevron to a page.
+                ForEach(imports, id: \.app) { done in
+                    Button { removeImport(done.app) } label: {
+                        Row(title: "From \(done.app)", value: count(done.count, "workout"), chevron: true, icon: .trash, height: Size.controlRow)
                     }
+                    .buttonStyle(RowStyle())
+                    .accessibilityLabel("Remove workouts from \(done.app)")
                 }
-                .padding(.bottom, Space.s3)
             }
-            Text("Backup").type(.t14).foregroundStyle(Palette.muted)
+            Text("Backup").type(.t14).foregroundStyle(Palette.muted).padding(.top, Space.s3)
             RowCard {
                 // While the saved copy can't be read, the export is that file as it is (the website's recovery
                 // export), not the empty app.

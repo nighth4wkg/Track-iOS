@@ -33,6 +33,9 @@ struct ExercisePicker: View {
     var top: AnyView? = nil
     var match: String? = nil
     var detail: ((String) -> String?)? = nil
+    /// Matching an imported name: its own title and line over the picker (pick mode, as a swap's).
+    var title: String? = nil
+    var subtitle: String? = nil
     let onPick: (String) -> Void
     private static let page = 30, best = 5
 
@@ -53,7 +56,7 @@ struct ExercisePicker: View {
         let typed = String(query.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Limits.name))
         let custom = !typed.isEmpty && !library.contains { exerciseKey($0) == exerciseKey(typed) }
         let best = query.isEmpty && group == "All" ? bestMatches(library, usage, choices) : []
-        SheetFrame(title: replacing == nil ? "Add exercise" : "Swap exercise", subtitle: replacing,
+        SheetFrame(title: title ?? (replacing == nil ? "Add exercise" : "Swap exercise"), subtitle: subtitle ?? replacing,
                    pinned: AnyView(VStack(spacing: Space.s3) {
             top
             Field(placeholder: "Search exercises", text: $query, label: "Search exercises", icon: .search,
