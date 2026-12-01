@@ -13,22 +13,23 @@ extension Training {
     public mutating func startRest(now: Int = nowMillis()) { restUntil = now + settings.restSeconds * 1000 }
 
     /// Starts the split. Each set carries over last time's numbers (matched by exercise, else by name in order) as
-    /// suggestions, not logged until marked done. The side comes from the split, so turning sides off there sticks.
+    /// suggestions, not logged until marked done; with suggested numbers on, the fields start empty (the target shows
+    /// in grey and moves with today's sets). The side comes from the split, so turning sides off there sticks.
     public mutating func start(_ split: Split, now: Int = nowMillis(), carryOver: Bool = true) throws {
         if active != nil { throw TrainingError.activeWorkout }
         if split.exercises.isEmpty { throw TrainingError.noExercises }
         let previous = latestSession(of: split.id)
         var byName: [String: [Exercise]] = [:]
-        for exercise in previous?.exercises ?? [] { byName[exercise.name, default: []].append(exercise) }
+        for exercise in previous?.exercises ?? [] { byName[exerciseKey(exercise.name), default: []].append(exercise) }
         var occurrences: [String: Int] = [:]
         let exercises = split.exercises.map { exercise -> Exercise in
-            let occurrence = occurrences[exercise.name, default: 0]
-            occurrences[exercise.name] = occurrence + 1
+            let key = exerciseKey(exercise.name), occurrence = occurrences[key, default: 0]
+            occurrences[key] = occurrence + 1
             let last = previous?.exercises.first { $0.id == exercise.id }
-                ?? byName[exercise.name].flatMap { $0.indices.contains(occurrence) ? $0[occurrence] : nil }
+                ?? byName[key].flatMap { $0.indices.contains(occurrence) ? $0[occurrence] : nil }
             var started = exercise
             started.sets = exercise.sets.enumerated().map { index, routineSet in
-                let candidate = carryOver ? last.flatMap { $0.sets.indices.contains(index) ? $0.sets[index] : nil } : routineSet
+                let candidate = settings.suggest == true ? nil : carryOver ? last.flatMap { $0.sets.indices.contains(index) ? $0.sets[index] : nil } : routineSet
                 let saved = candidate.flatMap { $0.isValid ? $0 : nil }
                 return TrainingSet(kg: saved?.kg, reps: saved?.reps, rir: saved?.rir, side: routineSet.side)
             }
@@ -48,6 +49,8 @@ extension Training {
         session.finishedAt = now
         session.exercises = session.exercises.compactMap { exercise in
             var kept = exercise
+            // History keeps what was really done; `was` and `keptFrom` only matter while the workout runs.
+            (kept.was, kept.keptFrom) = (nil, nil)
             kept.sets = exercise.sets.filter { $0.done && $0.isValid }
             return kept.sets.isEmpty ? nil : kept
         }
@@ -62,6 +65,12 @@ extension Training {
         restUntil = nil
     }
 
+    /// Changes one split.
+    public mutating func edit(_ splitId: String, _ change: (inout Split) -> Void) {
+        guard let index = splits.firstIndex(where: { $0.id == splitId }) else { return }
+        change(&splits[index])
+    }
+
     /// Changes one exercise of the active workout.
     public mutating func updateActive(exercise id: String, _ change: (inout Exercise) -> Void) {
         guard let index = active?.exercises.firstIndex(where: { $0.id == id }) else { return }
@@ -69,28 +78,90 @@ extension Training {
     }
 
     /// Gives the split the active workout's shape (its name, exercises, set counts and sides), so the next start
-    /// begins from it. Numbers are not copied into the split.
+    /// begins from it. Numbers are not copied into the split. Sets kept from before a swap are no slot of the split;
+    /// the slot they came from keeps the split's own sets, and one swapped for today goes back to its split's name.
     public mutating func syncRoutine() {
         guard let active, let index = splits.firstIndex(where: { $0.id == active.splitId }) else { return }
         let routine = splits[index]
-        let same = routine.name == active.name && routine.exercises.count == active.exercises.count
-            && zip(routine.exercises, active.exercises).allSatisfy { r, a in
-                r.id == a.id && r.name == a.name && r.sets.count == a.sets.count
+        let swapped = Set(active.exercises.compactMap(\.keptFrom))
+        let slots = active.exercises.filter { $0.keptFrom == nil }.map { exercise in
+            var slot = exercise
+            if swapped.contains(exercise.id), let own = routine.exercises.first(where: { $0.id == exercise.id }) { slot.sets = own.sets }
+            return slot
+        }
+        let same = routine.name == active.name && routine.exercises.count == slots.count
+            && zip(routine.exercises, slots).allSatisfy { r, a in
+                r.id == a.id && r.name == (a.was ?? a.name) && r.sets.count == a.sets.count
                     && zip(r.sets, a.sets).allSatisfy { $0.side == $1.side }
             }
         if same { return }
         splits[index].name = active.name
-        splits[index].exercises = active.exercises.map { exercise in
+        splits[index].exercises = slots.map { exercise in
             var shape = exercise
+            (shape.name, shape.was) = (exercise.was ?? exercise.name, nil)
             shape.sets = exercise.sets.map { TrainingSet(side: $0.side) }
             return shape
         }
+    }
+
+    /// Swaps an active exercise for `name`. Sets already done stay with the old exercise, as a card of its own just
+    /// before (keptFrom: saved under its real name, never a split slot); the swapped one takes the sets still to do, or
+    /// one fresh set when none are left. A one-sided pair moves whole. With no set done it is only renamed. `was`: the
+    /// name its split keeps (today only). `keptId`: the kept card's id, for Undo.
+    public mutating func swapActive(_ id: String, for name: String, was: String? = nil, keptId: String = newID()) {
+        guard var exercises = active?.exercises, let at = exercises.firstIndex(where: { $0.id == id }) else { return }
+        var old = exercises[at]
+        old.was = nil
+        let groups = Exercise.groups(old.sets)
+        let done = groups.filter { $0.contains(where: \.done) }.flatMap { $0 }
+        let left = groups.filter { !$0.contains(where: \.done) }.flatMap { $0 }
+        var swapped = old
+        swapped.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        swapped.was = was.flatMap { $0 != name ? $0 : nil }
+        swapped.sets = done.isEmpty ? old.sets : !left.isEmpty ? left : [TrainingSet(side: Exercise.firstSide(for: name))]
+        exercises[at] = swapped
+        if !done.isEmpty {
+            var kept = Exercise(id: keptId, name: old.name, sets: done)
+            kept.keptFrom = old.keptFrom ?? old.id
+            exercises.insert(kept, at: at)
+        }
+        active?.exercises = exercises
+    }
+
+    /// Undoes swapActive for the same workout, losing nothing done since: every set on both cards comes back as it is
+    /// now, the swap's sets in their first order, sets added to the kept card after the last of its own, sets added to
+    /// the swapped card at the end; only the fresh set the swap added goes, while still untouched. `splitName`: the
+    /// slot's name in the split, put back too (a swap for good). False when the workout or the card is gone.
+    public mutating func unswapActive(session: String, before: Exercise, keptId: String, splitName: String? = nil) -> Bool {
+        guard let active, active.id == session, let now = active.exercises.first(where: { $0.id == before.id }) else { return false }
+        let kept = active.exercises.first { $0.id == keptId && $0.name == before.name }
+        let mine = Set(before.sets.map(\.id))
+        var current: [String: TrainingSet] = [:]
+        for set in (kept?.sets ?? []) + now.sets { current[set.id] = set }
+        let keptAdded = kept?.sets.filter { !mine.contains($0.id) } ?? []
+        let added = now.sets.filter { !mine.contains($0.id) }
+        let groups = Exercise.groups(before.sets)
+        let fresh = groups.allSatisfy({ $0.contains(where: \.done) }) && added.first.map { !$0.done && $0.kg == nil && $0.reps == nil && $0.rir == nil } == true
+            ? added.first?.id : nil
+        let moved = Set(groups.filter { $0.contains(where: \.done) }.flatMap { $0 }.map(\.id))
+        let last = before.sets.lastIndex { moved.contains($0.id) }
+        var back = before
+        back.sets = before.sets.enumerated().flatMap { index, set in (current[set.id].map { [$0] } ?? []) + (index == last ? keptAdded : []) }
+            + added.filter { $0.id != fresh }
+        self.active?.exercises = active.exercises.filter { $0.id != kept?.id }.map { $0.id == now.id ? back : $0 }
+        if let splitName, let index = splits.firstIndex(where: { $0.id == active.splitId }),
+           let at = splits[index].exercises.firstIndex(where: { $0.id == before.id }) {
+            splits[index].exercises[at].name = splitName
+        }
+        return true
     }
 }
 
 extension Session {
     /// This workout's take on an exercise: the same one, else one of the same name (last time's, for a workout now).
-    public func match(_ exercise: Exercise) -> Exercise? { exercises.first { $0.id == exercise.id || $0.name == exercise.name } }
+    public func match(_ exercise: Exercise) -> Exercise? {
+        exercises.first { $0.id == exercise.id || exerciseKey($0.name) == exerciseKey(exercise.name) }
+    }
 }
 
 // MARK: Starter splits
@@ -102,10 +173,10 @@ public struct SplitTemplate: Sendable, Identifiable {
 
     /// One tap gives a new user a split they can start straight away. Names match the exercise library.
     public static let all = [
-        SplitTemplate(name: "Push", exercises: ["Bench Press", "Overhead Press", "Incline dumbbell press", "Dumbbell lateral raise", "Triceps pushdown"]),
+        SplitTemplate(name: "Push", exercises: ["Bench press", "Overhead press", "Incline dumbbell press", "Dumbbell lateral raise", "Triceps pushdown"]),
         SplitTemplate(name: "Pull", exercises: ["Pull-up", "Barbell row", "Lat pulldown", "Face pull", "Dumbbell curl"]),
         SplitTemplate(name: "Legs", exercises: ["Back squat", "Romanian deadlift", "Leg press", "Lying leg curl", "Standing calf raise"]),
-        SplitTemplate(name: "Full body", exercises: ["Back squat", "Bench Press", "Barbell row", "Overhead Press", "Romanian deadlift"]),
+        SplitTemplate(name: "Full body", exercises: ["Back squat", "Bench press", "Barbell row", "Overhead press", "Romanian deadlift"]),
     ]
 
     /// A new split from the template: each exercise starts with three empty sets.

@@ -157,10 +157,3 @@ struct SplitScreen: View {
     }
 }
 
-extension Training {
-    /// Changes one split.
-    mutating func edit(_ splitId: String, _ change: (inout Split) -> Void) {
-        guard let index = splits.firstIndex(where: { $0.id == splitId }) else { return }
-        change(&splits[index])
-    }
-}
