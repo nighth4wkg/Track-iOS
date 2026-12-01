@@ -48,7 +48,7 @@ struct RenameWorkout: View {
             }
             close()
         }
-        SheetFrame(title: "Rename workout", closeLabel: "Cancel") {
+        SheetFrame(title: "Rename workout") {
             VStack(alignment: .leading, spacing: Space.s2) {
                 Field(placeholder: "Workout name", text: $name, label: "Workout name", submit: save)
                 if let problem { Text(problem).type(.t14).foregroundStyle(Palette.danger) }

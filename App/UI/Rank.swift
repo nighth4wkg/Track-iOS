@@ -16,7 +16,7 @@ struct RankScreen: View {
                 if let bodyweight {
                     let text = "\(TrainingSet.display(kg: bodyweight, unit: unit)) \(unit.rawValue)"
                     Button(text) {
-                        model.present(SheetFrame(title: "Bodyweight", closeLabel: "Cancel") { BodyweightForm(closes: true, settings: model.training.settings).padding(.top, Space.s3) })
+                        model.present(SheetFrame(title: "Bodyweight") { BodyweightForm(closes: true, settings: model.training.settings).padding(.top, Space.s3) })
                     }
                     .buttonStyle(SecondaryStyle(hug: true)).monospacedDigit()
                     .accessibilityLabel("Bodyweight \(text), edit")

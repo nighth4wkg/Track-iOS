@@ -157,18 +157,15 @@ extension EnvironmentValues {
     @Entry var sheetDrag: AnyGesture<DragGesture.Value>?
 }
 
-/// A sheet's head and content (the PWA's Sheet): the title (and a line under it) beside one button (Done, or Cancel
-/// on a sheet that saves, or `action` in its place), then the content. Only the content scrolls: the title row and
-/// its Done stay put, as in iOS's own sheets.
-struct SheetFrame<Content: View, Action: View>: View {
+/// A sheet's head and content (the PWA's Sheet): the title (and a line under it) beside its close, an X in a small
+/// grey circle (the PWA's .control.close), then the content. Only the content scrolls: the title row stays put.
+struct SheetFrame<Content: View>: View {
     @Environment(\.closeSheet) private var close
     @Environment(\.sheetDrag) private var drag
     let title: String
     var subtitle: String?
-    var closeLabel = "Done"
     /// What stays under the title (a search and its filters): scrolled away, it slid half under the title.
     var pinned: AnyView? = nil
-    @ViewBuilder var action: Action
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -182,11 +179,13 @@ struct SheetFrame<Content: View, Action: View>: View {
                 .contentShape(Rectangle())
                 .gesture(drag ?? AnyGesture(DragGesture().onChanged { _ in }))
                 .accessibilityAddTraits(.isHeader)
-                if Action.self == EmptyView.self {
-                    Button(closeLabel, action: close).buttonStyle(SecondaryStyle(hug: true))
-                } else {
-                    action
+                Button(action: close) {
+                    Icon.close.image(IconSize.small).foregroundStyle(Palette.muted)
+                        .frame(width: Size.compact, height: Size.compact).raised(.control, .pill)
+                        .frame(width: Size.control, height: Size.control).contentShape(Rectangle())
                 }
+                .buttonStyle(CardStyle())
+                .accessibilityLabel("Close")
             }
             .padding(.horizontal, Space.s4)
             if let pinned { pinned.padding(.horizontal, Space.s4) }
@@ -198,12 +197,6 @@ struct SheetFrame<Content: View, Action: View>: View {
             .scrollDismissesKeyboard(.interactively).scrollBounceBehavior(.basedOnSize)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-extension SheetFrame where Action == EmptyView {
-    init(title: String, subtitle: String? = nil, closeLabel: String = "Done", pinned: AnyView? = nil, @ViewBuilder content: () -> Content) {
-        self.init(title: title, subtitle: subtitle, closeLabel: closeLabel, pinned: pinned, action: { EmptyView() }, content: content)
     }
 }
 

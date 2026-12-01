@@ -117,20 +117,17 @@ enum IconSize {
     static let round: CGFloat = 19
 }
 
-/// How the app moves: what comes or goes takes iOS's own curve (`move`); what finishes a finger's move settles at
-/// `fast`. Only transform and opacity animate, so a moving part never lays anything out again; with Reduce Motion
+/// How the app moves: the PWA's lengths and curve (owner, 2026-12-01), for SwiftUI (`move`) and UIKit (Moves) alike.
+/// Only transform and opacity animate, so a moving part never lays anything out again; with Reduce Motion
 /// nothing moves (the PWA's prefers-reduced-motion).
 enum Motion {
-    /// --motion-fast (s): a dragged thing let go short of its goal slides back this long.
-    static var fast: Double { 0.16 * pace / speed }
-    /// A sheet, a pill or a screen's content coming or going: the PWA's --motion. At 0.3 s the spring's gentle start read
-    /// as a lag after the tap at 60 Hz (build 102: a card took ~0.4 s to settle, the PWA's 0.24).
-    static var normal: Double { 0.24 * pace / speed }
-    /// A screen or sheet coming or going (a tab, a page, the workout, a sheet), one length whatever it covers: what moves
-    /// a distance takes `length`. At 60 Hz 0.24 s read as a stutter though no frame was lost (each frame a big step):
-    /// the owner chose 0.48 by eye (build 106). The PWA's --motion-travel.
-    static var travel: Double { (AB.number("-ab-travel60") ?? travelAt60) * pace / speed }
-    static let travelAt60 = 0.48
+    /// --motion-fast (s): a press, a fade, a dragged thing let go short of its goal sliding back.
+    static var fast: Double { 0.25 * pace }
+    /// --motion: a sheet, a pill or a screen's content coming or going.
+    static var normal: Double { 0.25 * pace }
+    /// --motion-travel: a screen or sheet coming or going (a tab, a page, the workout), one length whatever it covers;
+    /// what moves a distance takes `length`.
+    static var travel: Double { 0.5 * pace }
     /// A move and the frames just after it are over: what's taken down after one waits this long (a page gone back
     /// from, a closed sheet, the workout). At `travel` it came down in a move's last frames (build 131: 27-34 ms).
     static var settled: Double { travel * 1.5 }
@@ -143,11 +140,6 @@ enum Motion {
     static let paceStep = 12.75
     /// The rate the pace was picked at: a slower screen takes longer rather than stepping further.
     static let paceRate = 60.0
-    /// On a screen faster than `paceRate` (90, 120 Hz) every move is this much faster than at 60 Hz, in smaller steps
-    /// (the owner's pick after build 111). The PWA's --motion-speedup.
-    static let fastSpeedup = 1.75
-    /// How much faster than at 60 Hz every length is on this screen: `fastSpeedup` above `paceRate`, else 1.
-    static var speed: Double { Refresh.rate > paceRate ? fastSpeedup : 1 }
     /// Settings › Motion: every length of the app's own times the one picked (the lengths above are Default, 1; each
     /// step a little slower or faster). Read on each move, so a pick shows at once. The owner's pick (2026-11-10): at
     /// the PWA's Default (1.15, now Slower) the app read as too slow, so Default is 1 again, in even steps.
@@ -163,16 +155,15 @@ enum Motion {
     static func length(_ distance: CGFloat) -> Double {
         // iOS's spring without bounce over d seconds peaks at 2π/(e·d) of its distance a second.
         let even = Double(abs(distance)) * 2 * .pi / (exp(1) * step * min(Refresh.rate, paceRate))
-        return min(max(even * pace / speed, normal), travel)
+        return min(max(even * pace, normal), travel)
     }
-    /// iOS's own: no bounce, a gentle start. The PWA's 0.24 s bezier put half the way into 3 frames at 60 Hz (up to
-    /// 131 pt a frame on a sheet), then crawled: it read as a low frame rate. This spring, as long, moves ~95 pt a frame at most.
-    static var move: Animation { .smooth(duration: normal) }
+    static var move: Animation { eased(normal) }
     /// What goes away by fading alone: --motion-fast on an even curve (the PWA's --ease-fade), so it never snaps.
     static var fade: Animation { .easeInOut(duration: fast) }
-    /// The PWA's --ease on the iPhone: most of the way in its first frames, then settling. A pop runs on it, so what
-    /// just happened shows at once (on `move`'s gentle start a ✓ stayed hidden ~150 ms).
-    static let ease = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.3, y: 0.45), endControlPoint: UnitPoint(x: 0.1, y: 1))
+    /// The PWA's --ease, cubic-bezier(.32, .72, 0, 1): most of the way in its first frames, then settling.
+    static let curve = (start: CGPoint(x: 0.32, y: 0.72), end: CGPoint(x: 0, y: 1))
+    static let ease = UnitCurve.bezier(startControlPoint: UnitPoint(x: curve.start.x, y: curve.start.y), endControlPoint: UnitPoint(x: curve.end.x, y: curve.end.y))
+    static func eased(_ length: Double) -> Animation { .timingCurve(curve.start.x, curve.start.y, curve.end.x, curve.end.y, duration: length) }
     /// Reduce Motion is on: everything shows at once.
     @MainActor static var still: Bool { UIAccessibility.isReduceMotionEnabled }
 
@@ -453,7 +444,7 @@ extension View {
 private struct Pressed: ViewModifier {
     let on: Bool
     func body(content: Content) -> some View {
-        let move: Animation? = Motion.still ? nil : .smooth(duration: Motion.fast)
+        let move: Animation? = Motion.still ? nil : Motion.eased(Motion.fast)
         return content.scaleEffect(on ? Press.scale : 1)
             .transaction(value: on) { $0.animation = move }
             .modifier(Readies(on: on))

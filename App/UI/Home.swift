@@ -252,7 +252,7 @@ struct NewSplitSheet: View {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let problem = trimmed.isEmpty ? nil : model.splitNameTaken(trimmed)
         let save = { if !trimmed.isEmpty, problem == nil { create(Split(name: String(trimmed.prefix(Limits.name)))) } }
-        SheetFrame(title: "New split", closeLabel: "Cancel") {
+        SheetFrame(title: "New split") {
             VStack(alignment: .leading, spacing: Space.s4) {
                 Field(placeholder: "Name, like Push A", text: $name, label: "Split name", submit: save)
                     .onChange(of: name) { templateProblem = nil }

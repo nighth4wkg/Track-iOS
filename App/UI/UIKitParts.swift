@@ -342,7 +342,7 @@ class PressControl: UIControl {
         move.toValue = on ? Press.scale : 1
         // With Reduce Motion it's that small at once (no length at all would be Core Animation's own quarter second).
         move.duration = Motion.still ? .leastNonzeroMagnitude : Motion.fast
-        move.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        move.timingFunction = CAMediaTimingFunction(controlPoints: Float(Motion.curve.start.x), Float(Motion.curve.start.y), Float(Motion.curve.end.x), Float(Motion.curve.end.y))
         move.fillMode = .forwards
         move.isRemovedOnCompletion = !on
         layer.add(move, forKey: "press")
@@ -420,13 +420,13 @@ final class Arming: NSObject, UIGestureRecognizerDelegate {
 }
 
 enum Moves {
-    /// A part's change as SwipeToArm's motion: cross-faded on iOS's curve (at once with Reduce Motion).
+    /// A part's change as SwipeToArm's motion: cross-faded on the app's curve (at once with Reduce Motion).
     @MainActor static func swap(_ change: @escaping () -> Void) {
         if Motion.still { change() } else { spring(change) }
     }
 
-    /// The app's move (Motion.move) in UIKit. What's moving still takes touches, as in SwiftUI (UIKit's default
-    /// ignores them until it settles, so a quick next tap was lost).
+    /// The app's move (Motion.move) in UIKit. What's moving still takes touches and a new move starts from where it is,
+    /// as in SwiftUI (UIKit's default ignored them until it settled, so a quick next tap was lost).
     @MainActor static func spring(_ change: @escaping () -> Void, completion: ((Bool) -> Void)? = nil) {
         spring(Motion.normal, change, completion: completion)
     }
@@ -447,7 +447,10 @@ enum Moves {
         // Reduce Motion, here for every move: a caller without its own check moved (a card resized by typing).
         if Motion.still { UIView.performWithoutAnimation(change); completion?(true); return }
         Refresh.hold(length)
-        UIView.animate(springDuration: length, bounce: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: change, completion: completion)
+        let move = UIViewPropertyAnimator(duration: length, timingParameters: UICubicTimingParameters(controlPoint1: Motion.curve.start, controlPoint2: Motion.curve.end))
+        move.addAnimations(change)
+        if let completion { move.addCompletion { completion($0 == .end) } }
+        move.startAnimation()
     }
 
     /// The pop (Pop): swells from Pop.from past full size and settles, fading in over its first part.

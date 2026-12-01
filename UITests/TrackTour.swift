@@ -78,9 +78,9 @@ final class TrackTour: XCTestCase {
         tap(app.buttons["Back"].firstMatch, "back from \(page)")
     }
 
-    /// The top sheet's Done (the picker's reads "Done · 2" once something's added).
+    /// The top sheet's close (its X).
     private func dismissSheet() {
-        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Done'")).firstMatch, "sheet Done")
+        tap(app.buttons["Close"].firstMatch, "sheet Close")
         Thread.sleep(forTimeInterval: 0.6)
     }
 

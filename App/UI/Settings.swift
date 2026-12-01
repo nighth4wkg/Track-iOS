@@ -290,7 +290,7 @@ struct CustomRest: View {
         let total = whole(minutes).flatMap { m in whole(secs).flatMap { $0 < 60 ? m * 60 + $0 : nil } }
         let valid = total.map(Limits.restSeconds.contains) == true
         let save = { if let total, valid { model.update { $0.settings.restSeconds = total }; close() } }
-        SheetFrame(title: "Custom rest", closeLabel: "Cancel") {
+        SheetFrame(title: "Custom rest") {
             VStack(alignment: .leading, spacing: Space.s4) {
                 HStack(alignment: .top, spacing: Space.s3) {
                     field("Minutes", $minutes, save)
