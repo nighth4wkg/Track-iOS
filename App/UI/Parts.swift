@@ -25,16 +25,15 @@ struct RoundButton: View {
     }
 }
 
-/// A small label pill: green on a green wash ("Up next"), or muted on a faint wash (`plain`).
+/// A small label pill: green on a green wash ("Up next").
 struct Badge: View {
     let text: String
-    var plain = false
 
     var body: some View {
         Text(text).type(.t12).fontWeight(.bold).monospacedDigit().lineLimit(1)
-            .foregroundStyle(plain ? Palette.muted : Palette.accent)
+            .foregroundStyle(Palette.accent)
             .padding(.horizontal, Space.s2).padding(.vertical, Pad.badge)
-            .background(plain ? Palette.wash : Palette.greenWash, in: Capsule())
+            .background(Palette.greenWash, in: Capsule())
     }
 }
 
@@ -419,27 +418,6 @@ struct TitleBar<Trailing: View>: View {
 
 extension TitleBar where Trailing == EmptyView {
     init(title: String, subtitle: String? = nil) { self.init(title: title, subtitle: subtitle) { EmptyView() } }
-}
-
-/// Two tiles side by side while each has room for its longest line, stacked on narrower phones (the PWA's .tiles).
-struct Tiles<A: View, B: View>: View {
-    @ViewBuilder let first: A
-    @ViewBuilder let second: B
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: Space.s3) {
-                first.frame(minWidth: Size.tileMin); second.frame(minWidth: Size.tileMin)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            VStack(spacing: Space.s3) { first; second }
-        }
-    }
-}
-
-extension View {
-    /// A tile's card: 16 all round, its content top left, as tall as its neighbour.
-    func tileCard() -> some View { frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).pad().raised() }
 }
 
 /// Arranging by drag (the PWA's ArrangeRow and Grip): each row on its card with a grip at its end. The held row follows

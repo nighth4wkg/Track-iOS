@@ -9,7 +9,7 @@ final class ScrollProfile: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = true
-        app.launchArguments = ["-track.storageMode", "local", "-frameLog", "-dryRun"]
+        app.launchArguments = ["-frameLog", "-dryRun"]
         app.launchEnvironment["TRACK_SEED"] = ProcessInfo.processInfo.environment["TRACK_SEED"]
         app.launch()
     }

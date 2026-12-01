@@ -4,7 +4,7 @@ import TrackCore
 import UniformTypeIdentifiers
 import UserNotifications
 
-/// Settings (the PWA's): "Settings" with Done, then a bar of its sections (Training, Data, Account, About) drawn as
+/// Settings (the PWA's): "Settings" with Done, then a bar of its sections (Training, Data, About) drawn as
 /// the nav pill, and the chosen one's cards.
 struct SettingsScreen: View {
     @Environment(AppModel.self) private var model
@@ -29,7 +29,6 @@ struct SettingsScreen: View {
                 switch part {
                 case .training: training(settings)
                 case .data: data
-                case .account: account
                 case .about: about
                 }
             }
@@ -62,7 +61,6 @@ struct SettingsScreen: View {
 
     private var data: some View {
         RowCard {
-            Row(title: "Cloud sync", value: "On this device only")
             // While the saved copy can't be read, the export is that file as it is (the website's recovery
             // export), not the empty app.
             if let unreadable = model.unreadableFile {
@@ -75,18 +73,6 @@ struct SettingsScreen: View {
                 .buttonStyle(RowStyle())
             }
             Button { importing = true } label: { Row(title: "Restore backup", value: "Replaces your data") }.buttonStyle(RowStyle())
-        }
-    }
-
-    private var account: some View {
-        RowCard {
-            Row(title: "Signed in", value: "Local only")
-            // Asks first, in red, as every way out does (the PWA's leave()).
-            Button {
-                model.confirm = Confirm(title: "Leave local mode?", message: "Workouts stay on this device for when you come back.",
-                                        label: "Leave local mode", destructive: true) { model.leaveLocal() }
-            } label: { Row(title: "Leave local mode") { EmptyView() } }
-                .buttonStyle(RowStyle())
         }
     }
 
@@ -138,11 +124,10 @@ struct SettingsScreen: View {
     }
 
     /// The page's sections, one shown at a time under a bar drawn as the nav pill (the PWA's PARTS).
-    enum Part { case training, data, account, about }
+    enum Part { case training, data, about }
     private static var parts: [(value: Part, text: String, icon: (Bool) -> AnyView)] {
         [(value: .training, text: "Training", icon: { (_: Bool) -> AnyView in AnyView(TrackMark(size: IconSize.logo)) }),
          (value: .data, text: "Data", icon: { (on: Bool) -> AnyView in AnyView(Icon.data.image(IconSize.logo, bold: on)) }),
-         (value: .account, text: "Account", icon: { (on: Bool) -> AnyView in AnyView(Icon.account.image(IconSize.logo, bold: on)) }),
          (value: .about, text: "About", icon: { (on: Bool) -> AnyView in AnyView(Icon.about.image(IconSize.logo, bold: on)) })]
     }
 

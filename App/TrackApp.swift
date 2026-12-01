@@ -27,30 +27,28 @@ struct TrackApp: App {
 
     var body: some Scene {
         WindowGroup {
-            Group {
-                if model.mode == nil { WelcomeScreen() } else { Shell() }
-            }
-            .environment(model)
-            .tint(Palette.accent)
-            .preferredColorScheme(.dark)
-            .onAppear {
-                TestSeed.apply(model)
-                FrameLog.install()
-                TouchLog.install()
-                Sampler.install()
-                // The library's and your own exercises' muscles worked out off the main thread, ahead of the picker,
-                // the workout's cards and the ranks.
-                let names = Catalog.names + model.training.sessions.flatMap { $0.exercises.map(\.name) }
-                // The library's search words too: made on the first search, they were most of the picker's first
-                // opening (~30 ms, build 107).
-                Task.detached(priority: .utility) { LiftTable.warm(names); _ = Catalog.search("", usage: [:]) }
-                // The next turn, once the first screen has been handed over: what launching took, for the motion check.
-                DispatchQueue.main.async { MotionCheck.launch = FrameLog.sinceLaunch() }
-                if MotionCheck.onLaunch { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MotionCheck.run(model) } }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Self.warmKeyboard(model) }
-            }
-            // The rest Live Activity: back to the workout in progress.
-            .onOpenURL { url in if url.host == "workout", model.training.active != nil { model.workoutOpen = true } }
+            Shell()
+                .environment(model)
+                .tint(Palette.accent)
+                .preferredColorScheme(.dark)
+                .onAppear {
+                    TestSeed.apply(model)
+                    FrameLog.install()
+                    TouchLog.install()
+                    Sampler.install()
+                    // The library's and your own exercises' muscles worked out off the main thread, ahead of the picker,
+                    // the workout's cards and the ranks.
+                    let names = Catalog.names + model.training.sessions.flatMap { $0.exercises.map(\.name) }
+                    // The library's search words too: made on the first search, they were most of the picker's first
+                    // opening (~30 ms, build 107).
+                    Task.detached(priority: .utility) { LiftTable.warm(names); _ = Catalog.search("", usage: [:]) }
+                    // The next turn, once the first screen has been handed over: what launching took, for the motion check.
+                    DispatchQueue.main.async { MotionCheck.launch = FrameLog.sinceLaunch() }
+                    if MotionCheck.onLaunch { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MotionCheck.run(model) } }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Self.warmKeyboard(model) }
+                }
+                // The rest Live Activity: back to the workout in progress.
+                .onOpenURL { url in if url.host == "workout", model.training.active != nil { model.workoutOpen = true } }
         }
     }
 }

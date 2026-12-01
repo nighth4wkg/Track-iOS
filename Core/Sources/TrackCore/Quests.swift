@@ -94,18 +94,6 @@ extension Array where Element == Session {
         return awards
     }
 
-    /// The unfinished achievement you're furthest along (ties to the easier one), with how far.
-    public func nearestQuest(calendar: Calendar = Calendars.local) -> (quest: Quest, value: Int)? {
-        let (_, qualified, stats) = qualificationTimeline(calendar: calendar)
-        let earned = questAwards
-        var best: (quest: Quest, value: Int, ratio: Double)?
-        for quest in Quest.all where !qualified.contains(quest.id) && earned[quest.id] == nil {
-            let value = Swift.min(stats[quest.metric], quest.threshold - 1)
-            let ratio = Double(value) / Double(quest.threshold)
-            if best == nil || ratio > best!.ratio { best = (quest, value, ratio) }
-        }
-        return best.map { ($0.quest, $0.value) }
-    }
 }
 
 extension Training {

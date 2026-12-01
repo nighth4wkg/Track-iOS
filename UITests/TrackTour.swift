@@ -10,7 +10,7 @@ final class TrackTour: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = true
-        app.launchArguments = ["-track.storageMode", "local", "-dryRun"]
+        app.launchArguments = ["-dryRun"]
         app.launchEnvironment["TRACK_SEED"] = ProcessInfo.processInfo.environment["TRACK_SEED"]
         app.launch()
     }
@@ -84,7 +84,7 @@ final class TrackTour: XCTestCase {
         Thread.sleep(forTimeInterval: 0.6)
     }
 
-    /// A first install with pounds: the welcome, every empty screen, the new-split sheet (templates), a split of
+    /// A first install with pounds: every empty screen, the new-split sheet (templates), a split of
     /// one exercise, and a first workout typed in on the keyboard, to its recap.
     func testFirstRun() {
         app.terminate()
@@ -96,9 +96,7 @@ final class TrackTour: XCTestCase {
         app.launchArguments = ["-dryRun"]
         app.launchEnvironment["TRACK_SEED"] = String(data: try! JSONSerialization.data(withJSONObject: seed), encoding: .utf8)
         app.launch()
-        snap("welcome", after: 1)
-        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sync with an account'")).firstMatch, "sync"); snap("sync-soon")
-        tap(app.buttons["Continue locally"].firstMatch, "Continue locally"); snap("empty-home", after: 1)
+        snap("empty-home", after: 1)
         for tab in ["History", "Progress", "Rank"] { tap(app.buttons[tab].firstMatch, tab); snap("empty-\(tab)", after: 0.8) }
         tap(app.buttons["Home"].firstMatch, "Home")
 

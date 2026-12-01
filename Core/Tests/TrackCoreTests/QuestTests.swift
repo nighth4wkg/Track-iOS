@@ -48,14 +48,4 @@ final class QuestTests: XCTestCase {
         training.awardLatestQuests(calendar: calendar)
         XCTAssertTrue(training.sessions.flatMap { ($0.questAwards ?? []).map(\.questId) }.contains("first-record"))
     }
-
-    func testNearestIsTheFurthestAlongNotYetEarned() throws {
-        var training = Training()
-        training.sessions = [workout(day: 28)]
-        training.awardLatestQuests(calendar: calendar)
-        let nearest = try XCTUnwrap(training.sessions.nearestQuest(calendar: calendar))
-        XCTAssertNil(training.sessions.questAwards[nearest.quest.id])
-        XCTAssertEqual(nearest.quest.id, "two-sessions", "1 of 2 workouts is the furthest along")
-        XCTAssertEqual(nearest.value, 1)
-    }
 }

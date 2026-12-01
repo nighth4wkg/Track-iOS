@@ -2,8 +2,7 @@ import SwiftUI
 import TrackCore
 
 /// Home (the PWA's Today): the brand and Settings, the date over "Ready to train" (or "Keep going"), the week ring
-/// beside what's next (or the workout in progress) with one main button, your splits, then this week's volume and the
-/// next achievement.
+/// beside what's next (or the workout in progress) with one main button, then your splits.
 struct HomeScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.tabTraining) private var training
@@ -37,7 +36,6 @@ struct HomeScreen: View {
             }
             UpNextCard(training: training, next: next, now: now).padding(.top, Space.s4)
             if !training.splits.isEmpty { splits(training, next: next?.split.id).padding(.top, Space.s6) }
-            HomeTiles(training: training, now: now).padding(.top, Space.s3)
         }
         .background(SplitsTick())
         .onChange(of: training.splits.count) { _, count in if count < 2 { arranging = false } }
@@ -184,57 +182,12 @@ private struct WeekRing: View {
 /// Home's figures from the workouts, kept as the tabs keep theirs (derived).
 extension AppModel {
     func weekDays(_ sessions: [Session], _ now: Int) -> Int { derived("days", of: sessions, at: dayKey(now)) { $0.trainingDays(inWeekOf: now).count } }
-    func weekVolume(_ sessions: [Session], _ now: Int) -> (value: Double, change: Int?) { derived("volume W", of: sessions, at: minuteStamp(now)) { $0.change(of: .volume, per: .week, at: now) } }
-    func nearestQuest(_ sessions: [Session]) -> (quest: Quest, value: Int)? { derived("nearest quest", of: sessions) { $0.nearestQuest() } }
 
-    /// Worked out ahead, while the recap stands still: closing it brought Home back with all three to redo, the
-    /// achievements walking every workout (build 117).
+    /// Worked out ahead, while the recap stands still: closing it brought Home back with its figures to redo (build 117).
     func prepareHome() {
         let (sessions, now) = (training.sessions, nowMillis())
-        _ = (weekDays(sessions, now), weekVolume(sessions, now), nearestQuest(sessions))
+        _ = weekDays(sessions, now)
         Sampler.note("home figures worked out")
-    }
-}
-
-/// This week's volume against last week up to the same moment, and the achievement you're nearest.
-private struct HomeTiles: View {
-    @Environment(AppModel.self) private var model
-    let training: Training
-    let now: Int
-
-    var body: some View {
-        Tiles { volume } second: { achievement }
-    }
-
-    private var volume: some View {
-        let week = model.weekVolume(training.sessions, now)
-        return VStack(alignment: .leading, spacing: 0) {
-            Text("Volume this week").type(.t14).foregroundStyle(Palette.muted)
-            HStack(alignment: .firstTextBaseline, spacing: Space.s1) {
-                Text(weight(week.value, training.settings.unit)).type(.t20).monospacedDigit().foregroundStyle(Palette.text)
-                Text(training.settings.unit.rawValue).type(.t14).foregroundStyle(Palette.muted)
-            }
-            .padding(.top, Space.s2)
-            if let change = week.change {
-                Text(week.value == 0 ? "Nothing logged yet" : change == 0 ? "Same as last week" : "\(change > 0 ? "▲" : "▼") \(abs(change))% vs last week")
-                    .type(.t14).foregroundStyle(week.value > 0 && change > 0 ? Palette.accent : Palette.muted)
-            }
-        }
-        .tileCard()
-    }
-
-    private var achievement: some View {
-        VStack(alignment: .leading, spacing: Space.s2) {
-            Text("Next achievement").type(.t14).foregroundStyle(Palette.muted)
-            if let next = model.nearestQuest(training.sessions) {
-                let ratio = Double(next.value) / Double(max(1, next.quest.threshold))
-                Text(next.quest.title).type(.t16).foregroundStyle(Palette.text)
-                Bar(value: ratio).accessibilityLabel("\(next.quest.title): \(Int((ratio * 100).rounded()))%")
-            } else {
-                Text("All earned").type(.t16).foregroundStyle(Palette.text)
-            }
-        }
-        .tileCard()
     }
 }
 

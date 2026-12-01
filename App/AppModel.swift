@@ -3,12 +3,6 @@ import SwiftUI
 import Observation
 import TrackCore
 
-/// Where the person keeps their training: synced through their Track account, or only on this iPhone. Chosen once on
-/// the first screen; local can turn on sync later in Settings.
-enum StorageMode: String {
-    case sync, local
-}
-
 enum AppTab: Hashable, CaseIterable { case home, history, progress, rank }
 
 /// A page opened over a tab, as the PWA's deeper routes: back returns to what was under it.
@@ -64,13 +58,10 @@ struct Finished: Identifiable {
     let rankUps: [String]
 }
 
-/// The app's state: the training data (saved to this device after every change), the storage choice, and what's
-/// on screen.
+/// The app's state: the training data (saved to this device after every change) and what's on screen.
 @Observable
 final class AppModel {
     private(set) var training: Training
-    /// nil until the first screen's choice is made.
-    private(set) var mode: StorageMode?
     /// Why the saved copy couldn't be read, if it couldn't. The app then starts empty without overwriting it.
     private(set) var loadError: String?
     var confirm: Confirm?
@@ -177,7 +168,6 @@ final class AppModel {
     @ObservationIgnored private let saver: TrainingSaver?
     @ObservationIgnored private var memo: [String: (stamp: AnyHashable, value: Any)] = [:]
     @ObservationIgnored private var memoSessions: [Session] = []
-    private static let modeKey = "track.storageMode"
     /// -dryRun (testing on a phone with real data, and the UI tests' TRACK_SEED): changes stay in memory and nothing
     /// is saved; the rest alert and Live Activity still run (they hold no data, so they can be checked).
     static let dryRun = ProcessInfo.processInfo.arguments.contains("-dryRun")
@@ -185,7 +175,6 @@ final class AppModel {
     init(file: TrainingFile? = try? TrainingFile.standard()) {
         self.file = file
         saver = file.map { TrainingSaver(file: $0) }
-        mode = UserDefaults.standard.string(forKey: Self.modeKey).flatMap(StorageMode.init)
         do {
             training = try file?.load() ?? Training()
             if file == nil { loadError = "Track can’t save on this iPhone right now, so new workouts won’t be kept." }
@@ -194,17 +183,6 @@ final class AppModel {
             canSave = false
             loadError = "Your saved workouts couldn’t be read, so they were left untouched. New changes won’t be kept until you restore a backup in Settings → Data."
         }
-    }
-
-    /// Back to the first screen; the workouts stay on this iPhone.
-    func leaveLocal() {
-        mode = nil
-        UserDefaults.standard.removeObject(forKey: Self.modeKey)
-    }
-
-    func choose(_ choice: StorageMode) {
-        mode = choice
-        UserDefaults.standard.set(choice.rawValue, forKey: Self.modeKey)
     }
 
     /// The rest's alert and Live Activity follow the data when its rest or workout changes.

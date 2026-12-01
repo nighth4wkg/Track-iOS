@@ -75,11 +75,8 @@ enum Size {
     /// Room above a sheet's handle (the PWA's .overlay top padding).
     static let handleTop: CGFloat = 10
     static let chart: CGFloat = 96
-    /// The narrowest a side-by-side tile gets.
-    static let tileMin: CGFloat = 160
-    /// The page column and the sign-in column.
+    /// The page column.
     static let column: CGFloat = 600
-    static let narrow: CGFloat = 480
     /// A view that is there only to hold the keyboard: the smallest that can.
     static let anchor: CGFloat = 1
     /// The line between rows and under the chart's guides.
@@ -115,7 +112,7 @@ enum Rings {
 }
 
 enum IconSize {
-    static let small: CGFloat = 16, medium: CGFloat = 18, regular: CGFloat = 20, logo: CGFloat = 22, emblem: CGFloat = 26, mark: CGFloat = 28
+    static let small: CGFloat = 16, medium: CGFloat = 18, regular: CGFloat = 20, logo: CGFloat = 22, emblem: CGFloat = 26
     /// A round button's icon.
     static let round: CGFloat = 19
 }
@@ -603,7 +600,7 @@ enum Icon: String {
          grip = "line.3.horizontal", plus = "plus", check = "checkmark", close = "xmark", alert = "exclamationmark.circle",
          play = "play.fill", search = "magnifyingglass", filter = "line.3.horizontal.decrease", more = "ellipsis",
          trash = "trash", settings = "gearshape", minus = "minus", warning = "exclamationmark.triangle",
-         badge = "rosette", data = "cylinder", account = "person", about = "info.circle"
+         badge = "rosette", data = "cylinder", about = "info.circle"
 
     func image(_ size: CGFloat = IconSize.regular, bold: Bool = false) -> some View {
         Image(systemName: rawValue).font(.system(size: size, weight: bold ? .bold : .semibold))
