@@ -4,7 +4,7 @@ import UIKit
 
 // Track's look, token for token the PWA's (Track-pwa pwa/src/styles.css :root): dark only, solid surfaces lit from
 // above, built from two recipes. RAISED (cards, sheets, controls, tiles, buttons, the nav pill): a top-to-bottom shade,
-// a faint light line along the top edge and a small soft shadow. SUNK (fields, segment tracks, bars): a darker well
+// no shadow. SUNK (fields, segment tracks, bars): a darker well
 // with a soft inner shadow at the top (Depth). How it moves is Motion, below.
 enum Palette {
     static let background = Color(hex: Hex.night)
@@ -45,8 +45,6 @@ enum Surface {
         case .green: [Color(hex: 0x5AEE9A), Color(hex: 0x44DC87)]
         }
     }
-    /// The light line along the top edge: brighter on green.
-    var edge: Double { self == .green ? 0.4 : 0.08 }
 }
 
 enum Size {
@@ -63,9 +61,8 @@ enum Size {
     /// The floating nav pill and rest timer.
     static let nav: CGFloat = 60
     static let navWidth: CGFloat = 344
-    /// A small segment button, and a segment button.
+    /// A small segment button (a segment button is a control).
     static let compact: CGFloat = 32
-    static let segment: CGFloat = 36
     static let emblem: CGFloat = 56
     /// A progress bar, a chart bar, a trained day's dot, the sheet's handle.
     static let bar: CGFloat = 8
@@ -290,7 +287,7 @@ struct Pop: ViewModifier {
 }
 
 enum Radius {
-    static let small: CGFloat = 4, inner: CGFloat = 12, card: CGFloat = 18, sheet: CGFloat = 28
+    static let small: CGFloat = 4, inner: CGFloat = 12, card: CGFloat = 12, sheet: CGFloat = 28
     /// A segment that wraps onto rows (the picker's muscles) rounds like this, not as a pill.
     static let wrap: CGFloat = 22
     /// A chart key's swatch.
@@ -377,39 +374,21 @@ struct Backdrop: View {
     var body: some View { Palette.background.ignoresSafeArea() }
 }
 
-/// What RAISED and SUNK are drawn with, beside their fills (the PWA's --shine, --rim, --drop and --shadow-sunk).
+/// What SUNK is drawn with, beside its fill (the PWA's --shadow-sunk).
 enum Depth {
-    /// RAISED's small soft shadow: how dark, how soft, how far down.
-    static let drop = 0.45, dropRadius: CGFloat = 4, dropY: CGFloat = 3
-    /// The light line along a RAISED top edge fades to this, this share of the way down.
-    static let edgeEnd = 0.04, edgeStop = 0.12
     /// SUNK's inner shadow at its top: how dark, how soft, how far down; and its faint rim.
     static let well = 0.65, wellRadius: CGFloat = 1.5, wellY: CGFloat = 1, rim = 0.03
     /// A field's ring (focused, wrong): twice the hairline.
     static let ring = Size.hairline * 2
 }
 
-/// RAISED: the shade, a light line along the top edge, a small soft shadow drawn from the shape alone.
+/// RAISED: the shade, top to bottom; no shadow (the PWA's: "no shadows (owner)").
 struct Raised: ViewModifier {
     let surface: Surface
     let corner: Corner
 
     func body(content: Content) -> some View {
-        let shape = corner.shape
-        let shade = LinearGradient(colors: surface.shade, startPoint: .top, endPoint: .bottom)
-        let fade = LinearGradient(stops: [.init(color: .white.opacity(surface.edge), location: 0),
-                                          .init(color: .white.opacity(Depth.edgeEnd), location: Depth.edgeStop)], startPoint: .top, endPoint: .bottom)
-        // The edge line as three plain fills (shade, the fading white over it, the shade again 1 pt in): no mask or
-        // stroke, so no offscreen pass per card.
-        content.background {
-            if AB.flatSurfaces { shape.fill(Palette.well) } else {
-                shape.fill(shade)
-                    .shadow(color: .black.opacity(AB.noShadow ? 0 : Depth.drop), radius: AB.noShadow ? 0 : Depth.dropRadius, y: AB.noShadow ? 0 : Depth.dropY)
-                    .overlay(shape.fill(fade))
-                    .overlay(shape.inset(by: Size.hairline).fill(shade))
-                    .drawingGroup(when: AB.surfaceGroup)
-            }
-        }
+        content.background { corner.shape.fill(LinearGradient(colors: surface.shade, startPoint: .top, endPoint: .bottom)) }
     }
 }
 
@@ -421,13 +400,8 @@ struct Sunk: ViewModifier {
     func body(content: Content) -> some View {
         let shape = corner.shape
         content.background {
-            if AB.flatSurfaces { shape.fill(Palette.well) } else {
-                Group {
-                    if AB.noInner { shape.fill(Palette.well) } else { shape.fill(Palette.well.shadow(.inner(color: .black.opacity(Depth.well), radius: Depth.wellRadius, y: Depth.wellY))) }
-                }
+            shape.fill(Palette.well.shadow(.inner(color: .black.opacity(Depth.well), radius: Depth.wellRadius, y: Depth.wellY)))
                 .overlay(shape.strokeBorder(ring ?? .white.opacity(Depth.rim), lineWidth: ring == nil ? Size.hairline : Depth.ring))
-                .drawingGroup(when: AB.surfaceGroup)
-            }
         }
     }
 }

@@ -195,58 +195,29 @@ final class Shade: UIView {
     var gradient: CAGradientLayer { layer as! CAGradientLayer }
 }
 
-/// RAISED (Raised): the shade, a light line along the top edge, a small soft shadow. Its parts follow its frame, so it
-/// grows with a card in a UIKit animation. `radius` nil: a pill.
-final class RaisedView: UIView {
-    private let shade = Shade(), fade = Shade(), inner = Shade()
+/// RAISED (Raised): the shade, no shadow. It follows its frame, so it grows with a card in a UIKit animation.
+/// `radius` nil: a pill.
+final class RaisedView: Shade {
     private let radius: CGFloat?
-    /// A fixed-size part's shadow is drawn from its shape; a card's, which grows in an animation, from its shade.
-    private let grows: Bool
     var surface: Surface { didSet { if surface != oldValue { paint() } } }
 
-    init(_ surface: Surface, radius: CGFloat?, grows: Bool = false) {
-        (self.surface, self.radius, self.grows) = (surface, radius, grows)
-        // Laid out once at a size, so their autoresizing keeps them right at any later one.
-        super.init(frame: CGRect(x: 0, y: 0, width: Size.cell, height: Size.cell))
+    init(_ surface: Surface, radius: CGFloat?) {
+        (self.surface, self.radius) = (surface, radius)
+        super.init(frame: .zero)
         isUserInteractionEnabled = false
-        for (view, inset) in [(shade, CGFloat(0)), (fade, 0), (inner, Size.hairline)] {
-            view.frame = bounds.insetBy(dx: inset, dy: inset)
-            view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            view.layer.cornerCurve = radius == nil ? .circular : .continuous
-            addSubview(view)
-        }
-        shade.layer.shadowColor = UIColor.black.cgColor
-        shade.layer.shadowOpacity = AB.noShadow ? 0 : Float(Depth.drop)
-        shade.layer.shadowRadius = Depth.dropRadius
-        shade.layer.shadowOffset = CGSize(width: 0, height: Depth.dropY)
-        fade.gradient.locations = [0, NSNumber(value: Depth.edgeStop)]
-        round()
+        layer.cornerCurve = radius == nil ? .circular : .continuous
         paint()
     }
 
     required init?(coder: NSCoder) { nil }
 
     private func paint() {
-        UIView.performWithoutAnimation {
-            let colors = surface.shade.map { UIColor($0).cgColor }
-            shade.gradient.colors = colors
-            inner.gradient.colors = colors
-            fade.gradient.colors = [UIColor.white.withAlphaComponent(surface.edge).cgColor, UIColor.white.withAlphaComponent(Depth.edgeEnd).cgColor]
-        }
-    }
-
-    private func round() {
-        let r = radius ?? bounds.height / 2
-        shade.layer.cornerRadius = r
-        fade.layer.cornerRadius = r
-        inner.layer.cornerRadius = max(0, r - Size.hairline)
-        shade.layer.shadowPath = grows ? nil
-            : UIBezierPath(roundedRect: bounds, cornerRadius: r).cgPath
+        UIView.performWithoutAnimation { gradient.colors = surface.shade.map { UIColor($0).cgColor } }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        if !grows || radius == nil { round() }
+        layer.cornerRadius = radius ?? bounds.height / 2
     }
 }
 
@@ -262,13 +233,11 @@ final class SunkView: UIView {
         layer.cornerRadius = Radius.inner
         layer.cornerCurve = .continuous
         layer.masksToBounds = true // the inner shadow stays in the well
-        if !AB.noInner {
-            caster.shadowColor = UIColor.black.cgColor
-            caster.shadowOpacity = Float(Depth.well)
-            caster.shadowRadius = Depth.wellRadius
-            caster.shadowOffset = CGSize(width: 0, height: Depth.wellY)
-            layer.addSublayer(caster)
-        }
+        caster.shadowColor = UIColor.black.cgColor
+        caster.shadowOpacity = Float(Depth.well)
+        caster.shadowRadius = Depth.wellRadius
+        caster.shadowOffset = CGSize(width: 0, height: Depth.wellY)
+        layer.addSublayer(caster)
         edge()
     }
 

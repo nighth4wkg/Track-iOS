@@ -190,17 +190,10 @@ final class Sampler: Thread, @unchecked Sendable {
 enum AB {
     /// The launch's switches.
     private static let args = ProcessInfo.processInfo.arguments
-    /// Card open, measuring only: raised and sunk surfaces as plain fills (their cost in a card's first frame).
-    static let flatSurfaces = args.contains("-ab-flat")
     /// Card open, measuring only: a card's sets without their rows (what the rows cost against the rest).
     static let noRows = args.contains("-ab-no-rows")
     /// Card open, measuring only: rows without their swipe and hold (a UIKit recognizer each).
     static let noSwipe = args.contains("-ab-no-swipe")
-    /// Drawing costs, measuring only: no drop shadow on raised surfaces, no inner shadow in sunk ones, each surface
-    /// flattened into one layer (drawingGroup).
-    static let noShadow = args.contains("-ab-no-shadow")
-    static let noInner = args.contains("-ab-no-inner")
-    static let surfaceGroup = args.contains("-ab-surface-group")
     static let stillSheets = args.contains("-still-sheets")   // sheets and the question
     static let stillToast = args.contains("-still-toast")
     static let stillPages = args.contains("-still-pages")     // a screen's content shifting in
@@ -242,10 +235,5 @@ extension View {
     /// .geometryGroup(), unless an AB switch measures without it.
     @ViewBuilder func geometryGroup(when on: Bool) -> some View {
         if on { geometryGroup() } else { self }
-    }
-
-    /// .drawingGroup(), only while an AB switch measures it.
-    @ViewBuilder func drawingGroup(when on: Bool) -> some View {
-        if on { drawingGroup() } else { self }
     }
 }

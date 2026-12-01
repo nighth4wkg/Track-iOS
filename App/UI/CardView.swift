@@ -9,7 +9,7 @@ import UIKit
 final class CardView: UIView {
     private(set) var card: ExerciseCard?
     private weak var model: AppModel?
-    private let surface = RaisedView(.card, radius: Radius.card, grows: true)
+    private let surface = RaisedView(.card, radius: Radius.card)
     private let clip = UIView()
 
     // Closed: its number, name and "1 of 3 sets · last 60×8", tapped to open, held to arrange.

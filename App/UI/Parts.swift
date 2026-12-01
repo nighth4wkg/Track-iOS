@@ -56,7 +56,7 @@ struct Seg<Value: Hashable>: View {
             Text(short ? String(text.prefix(1)) : text)
                 .type(.t14).fontWeight(.semibold).lineLimit(1)
                 .foregroundStyle(lit ? Palette.text : Palette.muted)
-                .frame(maxWidth: .infinity, minHeight: compact ? Size.compact : Size.segment)
+                .frame(maxWidth: .infinity, minHeight: compact ? Size.compact : Size.control)
                 .frame(minWidth: short || compact ? Size.cell : nil)
                 .accessibilityLabel(text)
         }
