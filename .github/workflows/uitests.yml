@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tests: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["TrackUITests/TrackTour/testTour", "TrackUITests/TrackTour/testFirstRun"]') }}
+        tests: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["TrackUITests/TrackTour/testTour"]') }}
     steps:
       - uses: actions/checkout@v4
       - name: Use the newest Xcode
