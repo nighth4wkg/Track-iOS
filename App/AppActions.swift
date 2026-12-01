@@ -27,13 +27,11 @@ extension AppModel {
         let sessionId = active.id, ids = Set(group.map(\.id))
         update { $0.updateActive(exercise: exerciseId) { $0.sets.removeAll { ids.contains($0.id) } } }
         show("Set removed.") { [weak self] in
-            self?.update { training in
-                guard training.active?.id == sessionId else { return }
-                training.updateActive(exercise: exerciseId) { exercise in
-                    guard !exercise.sets.contains(where: { ids.contains($0.id) }) else { return }
-                    exercise.sets.insert(contentsOf: group, at: min(index, exercise.sets.count))
-                }
-            }
+            guard let self, training.active?.id == sessionId,
+                  let exercise = training.active?.exercises.first(where: { $0.id == exerciseId }),
+                  !exercise.sets.contains(where: { ids.contains($0.id) }) else { return false }
+            update { $0.updateActive(exercise: exerciseId) { $0.sets.insert(contentsOf: group, at: min(index, $0.sets.count)) } }
+            return true
         }
     }
 
@@ -43,11 +41,9 @@ extension AppModel {
         let sessionId = active.id
         update { $0.active?.exercises.remove(at: index) }
         show("Exercise removed.") { [weak self] in
-            self?.update { training in
-                guard var active = training.active, active.id == sessionId, !active.exercises.contains(where: { $0.id == exercise.id }) else { return }
-                active.exercises.insert(exercise, at: min(index, active.exercises.count))
-                training.active = active
-            }
+            guard let self, let active = training.active, active.id == sessionId, !active.exercises.contains(where: { $0.id == exercise.id }) else { return false }
+            update { $0.active?.exercises.insert(exercise, at: min(index, active.exercises.count)) }
+            return true
         }
     }
 
@@ -126,8 +122,9 @@ extension AppModel {
             leave(kept)
             workoutOpen = false
             show("Workout discarded.") { [weak self] in
-                guard let self, training.active == nil else { return }
+                guard let self, training.active == nil else { return false }
                 update { $0.active = kept }
+                return true
             }
         }
     }
@@ -145,8 +142,9 @@ extension AppModel {
             pages.removeAll { $0 == .split(split.id) }
             update { $0.splits.remove(at: index) }
             show("Split deleted.") { [weak self] in
-                guard let self, !training.splits.contains(where: { $0.id == split.id }) else { return }
+                guard let self, !training.splits.contains(where: { $0.id == split.id }) else { return false }
                 update { $0.splits.insert(split, at: min(index, $0.splits.count)) }
+                return true
             }
         }
     }
@@ -159,10 +157,9 @@ extension AppModel {
             pages.removeAll { $0 == .session(session.id) }
             update { $0.sessions.remove(at: index) }
             show("Workout deleted.") { [weak self] in
-                self?.update { training in
-                    guard !training.sessions.contains(where: { $0.id == session.id }) else { return }
-                    training.sessions.insert(session, at: min(index, training.sessions.count))
-                }
+                guard let self, !training.sessions.contains(where: { $0.id == session.id }) else { return false }
+                update { $0.sessions.insert(session, at: min(index, $0.sessions.count)) }
+                return true
             }
         }
     }

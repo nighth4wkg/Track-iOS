@@ -4,6 +4,9 @@ import TrackCore
 // What shows over the screen, as the PWA's: sheets (ui/parts.tsx Sheet), the question before something that can't be
 // taken back (AskSheet) and the pill at the bottom (Toasts). They come and go on Motion's curves (Theme).
 
+/// A sheet or pill let go past this share of its height (or flicked as far) goes: the PWA's CLOSE_DRAG.
+private let closeShare: CGFloat = 0.4
+
 extension EnvironmentValues {
     /// Closes the sheet this view is in.
     @Entry var closeSheet: () -> Void = {}
@@ -39,13 +42,11 @@ struct SheetLayer: View {
                     ZStack(alignment: .bottom) {
                         // Above the sheet is its dim: a tap there closes it.
                         Color.clear.contentShape(Rectangle()).onTapGesture { close(sheet) }.accessibilityHidden(true)
-                        SheetBox(tall: sheet.tall, close: { close(sheet) }) { if AB.emptySheets { Color.clear.frame(height: Size.column / 2) } else { sheet.view } }
+                        SheetBox(tall: sheet.tall, close: { close(sheet) }, top: { if !gone && !ready { model.sheetTops[sheet.id] = $0 } }) { if AB.emptySheets { Color.clear.frame(height: Size.column / 2) } else { sheet.view } }
                             .environment(\.closeSheet, { close(sheet) })
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { [heights] in heights.of[sheet.id] = $0 }
+                            // With what it runs on under (the home indicator, the keyboard): it comes up from below those.
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height + $0.safeAreaInsets.bottom } action: { [heights] in heights.of[sheet.id] = $0 }
                     }
-                    // It reaches the screen's bottom edge (not the home indicator's), so a sheet sits 8 above it; the
-                    // keyboard still lifts it.
-                    .ignoresSafeArea(.container, edges: .bottom)
                     .calm(model)
                 }
                 .ignoresSafeArea()
@@ -61,6 +62,7 @@ struct SheetLayer: View {
     private func follow(_ moving: Bool) {
         let open = Set(model.sheets.map(\.id))
         let closed = shown.map(\.id).filter { !open.contains($0) && !leaving.contains($0) }
+        for id in closed { model.sheetTops[id] = nil }
         shown += model.sheets.filter { sheet in !shown.contains { $0.id == sheet.id } }
         guard !closed.isEmpty else { return }
         guard moving else { shown.removeAll { closed.contains($0.id) }; return }
@@ -80,19 +82,20 @@ struct SheetLayer: View {
     }
 }
 
-/// One sheet's box: the SHEET surface, 8 above the screen's bottom edge (above the keyboard while it's up), as tall
+/// One sheet's box: the SHEET surface, on the screen's bottom edge (on the keyboard while it's up), as wide as the
+/// screen up to the page column, as tall
 /// as what it holds up to the screen (SheetFrame scrolls what's under its title past that). Its top (grab bar and
 /// title row) follows a finger down and closes it when let go past 40% of its height or flicked.
 private struct SheetBox<Content: View>: View {
     let tall: Bool
     let close: () -> Void
+    /// Its top edge on the screen as it moves, for the pill to sit above.
+    let top: (CGFloat) -> Void
     @ViewBuilder let content: Content
+    @Environment(AppModel.self) private var model
     @State private var finger = Finger()
     @State private var pulling = false
     @State private var height: CGFloat = 0
-    /// Let go past this share of its height (or flicked as far), it closes: the PWA's CLOSE_DRAG.
-    // Computed: a generic type can't hold a stored static.
-    private static var closeShare: Double { 0.4 }
 
     var body: some View {
         let _ = Sampler.note("sheet box body")
@@ -107,13 +110,14 @@ private struct SheetBox<Content: View>: View {
             Group { if tall { content } else { UpToContent { content } } }
             .environment(\.sheetDrag, drag)
         }
-        .frame(maxWidth: Size.column - Space.s4, maxHeight: tall ? .infinity : nil, alignment: .top)
+        .frame(maxWidth: Size.column, maxHeight: tall ? .infinity : nil, alignment: .top)
         .raised(.sheet, .sheet)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: top
         .follow(finger, while: pulling)
-        .padding(.horizontal, Space.s2)
-        .padding(.top, Space.s4)
-        .padding(.bottom, Space.s2)
+        // While a pill shows, one as tall as the screen makes it room above its top edge (the PWA's --room).
+        .padding(.top, Space.s2 + (model.toast == nil ? 0 : Size.row + Space.s2))
+        .animation(Motion.still ? nil : Motion.eased(Motion.travel), value: model.toast == nil)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, close)
         .onReceive(NotificationCenter.default.publisher(for: MotionCheck.pulled)) { note in
@@ -135,7 +139,7 @@ private struct SheetBox<Content: View>: View {
     /// Closing, it stays where the finger left it and goes down from there; let go short, it slides back.
     private func letGo(_ down: CGFloat, speed: CGFloat, ahead: CGFloat) {
         finger.speed = speed
-        if down > height * Self.closeShare || ahead > height * Self.closeShare { close() } else { pulling = false }
+        if down > height * closeShare || ahead > height * closeShare { close() } else { pulling = false }
     }
 }
 
@@ -223,99 +227,122 @@ struct AskLayer: View {
                     VStack(spacing: Space.s3) {
                         // Only the question showing: one on its way out mustn't act again.
                         Button(confirm.label) { guard model.confirm?.id == confirm.id else { return }; model.confirm = nil; confirm.action() }
-                            .buttonStyle(AnswerStyle(destructive: confirm.destructive))
-                        Button("Cancel", action: cancel).buttonStyle(SecondaryStyle())
+                            .buttonStyle(PrimaryStyle(discard: confirm.destructive))
+                        Button("Cancel", action: cancel).buttonStyle(SecondaryStyle(height: Size.primary))
                     }
                     .padding(.top, Space.s4)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .pad()
                 .padding(.top, Space.s2)
-                .frame(maxWidth: Size.column - Space.s4)
+                .frame(maxWidth: Size.column)
                 .raised(.sheet, .sheet)
-                .padding(.horizontal, Space.s2)
-                .padding(.bottom, Space.s2)
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { model.sheetTops[confirm.id] = $0 }
                 .accessibilityAddTraits(.isModal)
                 .accessibilityAction(.escape, cancel)
                 .sensoryFeedback(confirm.destructive ? .warning : .impact(weight: .light), trigger: confirm.id)
                 .transition(.sheet(moving))
             }
         }
-        .ignoresSafeArea(.container, edges: .bottom)
         .motion(on: model.confirm?.id, moving)
+        .onChange(of: model.confirm?.id) { old, _ in if let old { model.sheetTops[old] = nil } }
     }
+}
 
-    private struct AnswerStyle: ButtonStyle {
-        let destructive: Bool
-        func makeBody(configuration: Configuration) -> some View {
-            if destructive { SecondaryStyle(danger: true).makeBody(configuration: configuration) } else { PrimaryStyle().makeBody(configuration: configuration) }
+/// The pill at the bottom (model.toast, the PWA's Toasts): a tick when something worked, Undo when there's something to
+/// bring back, an alert when something went wrong. It sits `above` the floating bar under it (the nav pill, the rest
+/// timer, a docked button), on the keyboard while it's up, and just above the highest sheet's top edge. A newer one
+/// rises into the place as the older goes up by its own height.
+struct ToastLayer: View {
+    @Environment(AppModel.self) private var model
+    let above: CGFloat
+    /// The keyboard's height (0: down).
+    let keyboard: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var still
+    /// The pill drawn: the model's, a step behind when one takes another's place, so the older is marked to go up.
+    @State private var shown: Toast?
+    @State private var replaced: UUID?
+    /// Where the showing one came in from, and goes back to (the PWA's --rise).
+    @State private var rise: CGFloat = 0
+    @State private var height = Size.row
+
+    var body: some View {
+        let moving = !still && !AB.stillToast
+        let screen = keyWindow?.bounds.height ?? 0
+        let base = (keyboard > 0 ? keyboard + Space.s4 : floatingGap) + above
+        // Read only while one shows: a sheet's drag doesn't redraw an empty layer.
+        let tops = shown == nil ? [:] : model.sheetTops
+        let over = tops.values.min().map { screen - $0 + Space.s2 } ?? 0
+        let bottom = min(max(base, over), screen - statusBarHeight - Space.s2 - height)
+        ZStack {
+            if let toast = shown {
+                Pill(toast: toast, height: height)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+                    .task(id: toast.until) {
+                        try? await Task.sleep(for: .seconds(max(0, toast.until.timeIntervalSinceNow)))
+                        model.endToast(toast.id)
+                    }
+                    .id(toast.id)
+                    .transition(.rise(replaced == toast.id ? -(height + Space.s3) : rise, moving))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .padding(.bottom, bottom)
+        .ignoresSafeArea()
+        .motion(on: shown?.id, moving)
+        // With a sheet coming or going, on the sheet's own move; a dragged sheet it follows as it is.
+        .animation(moving ? Motion.eased(Motion.travel) : nil, value: tops.count)
+        .onChange(of: model.toast, initial: true) { _, now in
+            guard now?.id != shown?.id else { shown = now; return }
+            if now != nil { rise = shown != nil ? height + Space.s3 : model.sheetTops.isEmpty ? height + bottom : -Space.s4 }
+            if let going = shown, now != nil, moving { replaced = going.id; Task { shown = now } } else { shown = now }
         }
     }
 }
 
-/// The pill at the bottom (model.toast): a tick when something worked, Undo when there's something to bring back.
-/// Gone after a few seconds, on ✕, or on a swipe down. It sits `above` the floating bar under it (the nav pill, the rest
-/// timer, a docked button); while typing (`keyboard`, Shell's), or when it appears over a sheet, it sits at the top,
-/// off the fields and the sheet's buttons.
-struct ToastLayer: View {
+/// One pill: pulled down past 40% of its height, or flicked, it goes; let go short, it slides back.
+private struct Pill: View {
     @Environment(AppModel.self) private var model
-    let above: CGFloat
-    let keyboard: Bool
-    /// Whether the showing toast is over a sheet or question: chosen as it appears, and set when one opens under it
-    /// (owner: shown first, it covered the question's buttons); kept as they close, so it doesn't drop.
-    @State private var placed: (id: UUID, overSheet: Bool)?
-    /// How long a pill stays, as the PWA's PILL_MS: a problem a little longer to read, Undo longer to reach it.
-    private static let seconds = (done: 3.0, problem: 4.0, undo: 6.0)
-    @Environment(\.accessibilityReduceMotion) private var still
+    let toast: Toast
+    let height: CGFloat
+    @State private var finger = Finger()
+    @State private var pulling = false
+    /// Let go this fast (pt/s) downward, it goes: the PWA's 1.2 px/ms.
+    private static let flick: CGFloat = 1200
 
     var body: some View {
-        let toast = model.toast
-        let covered = !model.sheets.isEmpty || model.confirm != nil
-        let top = toast.map { toast in keyboard || (placed?.id == toast.id ? placed!.overSheet : covered) } ?? false
-        let moving = !still && !AB.stillToast
-        // A ZStack: one going and the next coming share the spot rather than stacking.
-        ZStack {
-            if let toast {
-                // Only its own: one on its way out (the next one coming) mustn't close the next.
-                let dismiss = { if model.toast?.id == toast.id { model.toast = nil } }
-                HStack(spacing: Space.s3) {
-                    if toast.problem {
-                        Icon.alert.image(IconSize.medium, bold: true).foregroundStyle(Palette.danger).accessibilityHidden(true)
-                    } else if toast.undo == nil {
-                        Icon.check.image(IconSize.medium, bold: true).foregroundStyle(Palette.accent).accessibilityHidden(true)
-                    }
-                    Text(toast.text).type(.t14).fontWeight(.semibold).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
-                    if let undo = toast.undo {
-                        Button("Undo") { guard model.toast?.id == toast.id else { return }; undo(); dismiss() }.buttonStyle(SecondaryStyle(height: Size.tile, hug: true)).foregroundStyle(Palette.accent)
-                    }
-                    Button(action: dismiss) {
-                        Icon.close.image(IconSize.medium).foregroundStyle(Palette.muted)
-                            .frame(width: Size.control, height: Size.control).contentShape(Circle())
-                    }
-                    .buttonStyle(.plain).accessibilityLabel("Dismiss")
-                }
-                .accessibilityElement(children: .contain)
-                .padding(.leading, Pad.toast).padding(.trailing, Space.s1).padding(.vertical, Space.s2)
-                .frame(minHeight: Size.row)
-                .raised(.float, .pill)
-                .padding(.horizontal, Space.s4)
-                .gesture(DragGesture(minimumDistance: Space.s2).onEnded { if $0.translation.height > Space.s4 { dismiss() } })
-                .task(id: toast.id) {
-                    try? await Task.sleep(for: .seconds(toast.undo != nil ? Self.seconds.undo : toast.problem ? Self.seconds.problem : Self.seconds.done))
-                    dismiss()
-                }
-                .onChange(of: toast.id, initial: true) { placed = (toast.id, covered) }
-                .onChange(of: covered) { _, now in if now { placed = (toast.id, true) } }
-                // Its own: a new one comes in as the last goes, rather than taking over its pill.
-                .id(toast.id)
-                // From past the screen's edge it sits nearest: its height and the gap to that edge.
-                .transition(.rise(top ? -(Size.row + Space.s2 + statusBarHeight) : Size.row + floatingGap + above, moving))
+        HStack(spacing: Space.s3) {
+            if toast.problem {
+                Icon.alert.image(IconSize.medium, bold: true).foregroundStyle(Palette.danger).accessibilityHidden(true)
+            } else if toast.undo == nil {
+                Icon.check.image(IconSize.medium, bold: true).foregroundStyle(Palette.accent).accessibilityHidden(true)
             }
+            Text(toast.text).type(.t14).fontWeight(.semibold).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
+            if toast.undo != nil {
+                Button(toast.all ? "Undo all" : "Undo") { model.undo(toast) }
+                    .buttonStyle(SecondaryStyle(height: Size.tile, hug: true)).foregroundStyle(Palette.accent)
+            }
+            Button { model.endToast(toast.id) } label: {
+                Icon.close.image(IconSize.small).foregroundStyle(Palette.muted)
+                    .frame(width: Size.compact, height: Size.compact).raised(.control, .pill)
+                    .contentShape(Rectangle().inset(by: (Size.compact - Size.control) / 2))
+            }
+            .buttonStyle(CardStyle())
+            .padding(.leading, -Space.s2)
+            .accessibilityLabel("Dismiss")
         }
-        .frame(maxHeight: .infinity, alignment: top ? .top : .bottom)
-        .padding(.top, top ? Space.s2 : 0)
-        .floatingBottom(top ? 0 : above)
-        .motion(on: toast?.id, moving)
-        .motion(on: top, moving) // up out of a question's way as it opens
+        .accessibilityElement(children: .contain)
+        .padding(.leading, Pad.toast).padding(.trailing, Pad.toastEnd).padding(.vertical, Space.s2)
+        .frame(minHeight: Size.row)
+        .raised(.float, .pill)
+        .frame(maxWidth: Size.toast)
+        .padding(.horizontal, Space.s4)
+        .follow(finger, while: pulling)
+        .gesture(DragGesture(minimumDistance: Space.s1, coordinateSpace: .global)
+            .onChanged { finger.y = max(0, $0.translation.height); if !pulling { pulling = true } }
+            .onEnded { drag in
+                finger.speed = drag.velocity.height
+                if drag.translation.height > height * closeShare || drag.velocity.height > Self.flick { model.endToast(toast.id) } else { pulling = false }
+            })
     }
 }

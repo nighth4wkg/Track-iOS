@@ -122,7 +122,7 @@ private struct UpNextCard: View {
         if training.active != nil {
             if discarding {
                 Button { discarding = false; model.discard() } label: { Label { Text("Discard workout") } icon: { Icon.trash.image(IconSize.small, bold: true) } }
-                    .buttonStyle(SecondaryStyle(danger: true, height: Size.primary))
+                    .buttonStyle(PrimaryStyle(discard: true))
             } else {
                 Button { model.workoutOpen = true } label: { Label { Text("Continue workout") } icon: { Icon.play.image(IconSize.small) } }
                     .buttonStyle(PrimaryStyle())

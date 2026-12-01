@@ -8,8 +8,8 @@ import UIKit
 struct Shell: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var phase
-    /// The keyboard is up: the nav pill steps aside rather than riding up on it, and the toast goes to the top.
-    @State private var keyboard = false
+    /// The keyboard's height (0: down): the nav pill steps aside rather than riding up on it; the pill sits on it.
+    @State private var keyboard: CGFloat = 0
     /// The bar floating at the bottom of the covering screen (rest timer, docked button): the pill sits above it.
     @State private var bar: CGFloat = 0
 
@@ -51,17 +51,17 @@ struct Shell: View {
                 CompleteScreen(finished: finished).transition(.identity)
             }
             StatusFade()
-            if !covered && !keyboard {
+            if !covered && keyboard == 0 {
                 NavPill().frame(maxHeight: .infinity, alignment: .bottom).floatingBottom().transition(.identity)
             }
             SheetLayer()
             AskLayer()
-            ToastLayer(above: covered ? (bar > 0 ? bar + Space.s3 : 0) : Size.nav + Space.s3, keyboard: keyboard)
+            ToastLayer(above: covered || keyboard > 0 ? (bar > 0 ? bar + Space.s3 : 0) : Size.nav + Space.s3, keyboard: keyboard)
         }
         .onPreferenceChange(FloatingBar.self) { bar = $0 }
         .background(Backdrop())
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboard = true }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = false }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { keyboard = ($0.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0 }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = 0 }
         .onChange(of: phase) { _, now in
             guard now == .active else { return }
             model.refreshDay()

@@ -149,8 +149,9 @@ struct SplitScreen: View {
             guard let index = model.training.splits.first(where: { $0.id == splitId })?.exercises.firstIndex(where: { $0.id == exercise.id }) else { return }
             model.update { $0.edit(splitId) { $0.exercises.remove(at: index) } }
             model.show("Exercise removed.") {
-                guard let owner = model.training.splits.first(where: { $0.id == splitId }), !owner.exercises.contains(where: { $0.id == exercise.id }) else { return }
+                guard let owner = model.training.splits.first(where: { $0.id == splitId }), !owner.exercises.contains(where: { $0.id == exercise.id }) else { return false }
                 model.update { $0.edit(splitId) { $0.exercises.insert(exercise, at: min(index, $0.exercises.count)) } }
+                return true
             }
         }
     }

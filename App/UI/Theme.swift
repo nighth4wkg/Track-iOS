@@ -54,6 +54,8 @@ enum Size {
     static let primary: CGFloat = 48
     /// Numbered tiles, calendar days.
     static let tile: CGFloat = 40
+    /// The pill's widest (the PWA's --toast-max).
+    static let toast: CGFloat = 400
     /// One set-table column.
     static let cell: CGFloat = 48
     /// A list row.
@@ -85,7 +87,7 @@ enum Size {
 /// Insets of single parts (the PWA's --pad-*).
 enum Pad {
     /// A main button's sides, a secondary button's, a field's, a pill's message side, a badge's top and bottom.
-    static let primary: CGFloat = 20, secondary: CGFloat = 18, field: CGFloat = 14, toast: CGFloat = 20, badge: CGFloat = 3
+    static let primary: CGFloat = 20, secondary: CGFloat = 18, field: CGFloat = 14, toast: CGFloat = 20, toastEnd: CGFloat = 6, badge: CGFloat = 3
 }
 
 /// Gaps of single parts (the PWA's --gap-*): a tab's icon to its word, a chart key's swatch to its word.
@@ -303,7 +305,7 @@ enum Corner {
         case .small: RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
         case .inner: RoundedRectangle(cornerRadius: Radius.inner, style: .continuous)
         case .card: RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-        case .sheet: RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous)
+        case .sheet: RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous) // Raised draws a sheet's own
         case .wrap: RoundedRectangle(cornerRadius: Radius.wrap, style: .continuous)
         // Fully round ends; a circle when square.
         case .pill: RoundedRectangle(cornerRadius: .greatestFiniteMagnitude, style: .circular)
@@ -382,13 +384,22 @@ enum Depth {
     static let ring = Size.hairline * 2
 }
 
-/// RAISED: the shade, top to bottom; no shadow (the PWA's: "no shadows (owner)").
+/// RAISED: the shade, top to bottom; no shadow (the PWA's: "no shadows (owner)"). A sheet rounds its top only and
+/// runs on under the home indicator to the screen's bottom edge (the PWA's .overlay).
 struct Raised: ViewModifier {
     let surface: Surface
     let corner: Corner
 
     func body(content: Content) -> some View {
-        content.background { corner.shape.fill(LinearGradient(colors: surface.shade, startPoint: .top, endPoint: .bottom)) }
+        let shade = LinearGradient(colors: surface.shade, startPoint: .top, endPoint: .bottom)
+        content.background {
+            if corner == .sheet {
+                UnevenRoundedRectangle(topLeadingRadius: Radius.sheet, topTrailingRadius: Radius.sheet, style: .continuous)
+                    .fill(shade).ignoresSafeArea(.container, edges: .bottom)
+            } else {
+                corner.shape.fill(shade)
+            }
+        }
     }
 }
 
@@ -466,14 +477,16 @@ private struct Faded: ViewModifier {
 struct PrimaryStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     var compact = false
+    /// The PWA's .primary.discard: red words on a control's shade.
+    var discard = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .type(.button).fontWeight(.bold)
-            .foregroundStyle(enabled ? Palette.onGreen : Palette.muted)
+            .foregroundStyle(discard ? Palette.danger : enabled ? Palette.onGreen : Palette.muted)
             .padding(.horizontal, Pad.primary)
             .frame(maxWidth: compact ? nil : .infinity, minHeight: compact ? Size.control : Size.primary)
-            .modifier(Fill(enabled: enabled))
+            .modifier(Fill(enabled: enabled && !discard))
             .modifier(Pressed(on: configuration.isPressed && enabled))
     }
 
@@ -497,7 +510,8 @@ struct SecondaryStyle: ButtonStyle {
         configuration.label
             .type(.button)
             .foregroundStyle(danger ? Palette.danger : Palette.text)
-            .padding(.horizontal, hug ? Pad.secondary : 0)
+            // A tile-high one (the pill's Undo) has a field's sides (the PWA's .toast .undo).
+            .padding(.horizontal, hug ? height == Size.tile ? Pad.field : Pad.secondary : 0)
             .frame(maxWidth: hug ? nil : .infinity, minHeight: height)
             .raised(.control, .pill)
             .modifier(Pressed(on: configuration.isPressed))

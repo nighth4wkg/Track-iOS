@@ -42,10 +42,16 @@ enum BenchMove: Equatable {
 struct Toast: Identifiable, Equatable {
     let id = UUID()
     let text: String
-    var undo: (() -> Void)?
+    /// Puts back what was removed; false when it can't (the PWA's restore).
+    var undo: (() -> Bool)?
     /// Something went wrong: a red alert instead of the tick (the PWA's toastError).
     var problem = false
-    static func == (a: Toast, b: Toast) -> Bool { a.id == b.id }
+    /// It took an older Undo in: "Undo all", newest first.
+    var all = false
+    /// When it goes (PILL_MS: a problem a little longer to read, Undo longer to reach it).
+    var until = Date()
+    static let seconds = (done: 3.0, problem: 4.0, undo: 6.0)
+    static func == (a: Toast, b: Toast) -> Bool { a.id == b.id && a.until == b.until }
 }
 
 /// The just-finished workout's recap, and what it earned beyond the recap's own numbers.
@@ -66,12 +72,16 @@ final class AppModel {
     private(set) var loadError: String?
     var confirm: Confirm?
     var toast: Toast?
-    var tab = AppTab.home
+    /// A live Undo a newer pill set aside, with the seconds it had left: it comes back when that pill goes.
+    @ObservationIgnored private var aside: (toast: Toast, left: Double)?
+    var tab = AppTab.home { didSet { if tab != oldValue { left() } } }
     /// Pages open over the tab, last on top.
-    var pages: [Route] = []
+    var pages: [Route] = [] { didSet { if pages != oldValue { left() } } }
     /// Sheets open, last on top.
     var sheets: [Presented] = []
-    var workoutOpen = false
+    /// Each open sheet's (and the question's) top edge on the screen, for the pill to sit just above.
+    var sheetTops: [UUID: CGFloat] = [:]
+    var workoutOpen = false { didSet { if workoutOpen != oldValue { left() } } }
     /// Today, refreshed when Track comes back on a new day, so Home's date, "Done today" and the week move on.
     private(set) var day = dayKey(nowMillis())
     var finished: Finished?
@@ -275,9 +285,51 @@ final class AppModel {
         benching = false
     }
 
-    func show(_ text: String, undo: (() -> Void)? = nil) { toast = Toast(text: text, undo: undo) }
+    /// The PWA's notify: a newer Undo takes the older in (Undo all); a done pill sets a live Undo aside.
+    func show(_ text: String, undo: (() -> Bool)? = nil) {
+        var next = Toast(text: text, undo: undo)
+        if let undo {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            if let older = (toast?.undo != nil ? toast : nil) ?? aside?.toast, let restore = older.undo {
+                (next.undo, next.all, aside) = ({ undo() && restore() }, true, nil)
+            }
+        } else { setAside() }
+        present(next, undo == nil ? Toast.seconds.done : Toast.seconds.undo)
+    }
 
-    func problem(_ text: String) { toast = Toast(text: text, problem: true) }
+    func problem(_ text: String) {
+        setAside()
+        present(Toast(text: text, problem: true), Toast.seconds.problem)
+    }
+
+    private func setAside() {
+        if let live = toast, live.undo != nil { aside = (live, max(0, live.until.timeIntervalSinceNow)) }
+    }
+
+    private func present(_ next: Toast, _ seconds: Double) {
+        var next = next
+        next.until = .now + seconds
+        toast = next
+    }
+
+    /// Its time is up or it was dismissed: an Undo set aside comes back, for at least a done pill's time.
+    func endToast(_ id: UUID) {
+        guard toast?.id == id else { return }
+        if let back = aside { aside = nil; present(back.toast, max(back.left, Toast.seconds.done)) } else { toast = nil }
+    }
+
+    /// Undo: back as it was, or "Can’t undo now."
+    func undo(_ shown: Toast) {
+        guard toast == shown, let undo = shown.undo else { return }
+        toast = nil
+        if !undo() { problem("Can’t undo now.") }
+    }
+
+    /// A pill shown on the screen left goes with it (the PWA's leftAt), with any Undo set aside.
+    private func left() {
+        aside = nil
+        toast = nil
+    }
 
     func refreshDay() { if dayKey(nowMillis()) != day { day = dayKey(nowMillis()) } }
 
