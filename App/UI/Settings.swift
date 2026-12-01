@@ -90,6 +90,8 @@ struct SettingsScreen: View {
         return VStack(alignment: .leading, spacing: Space.s3) {
             Text("Import").type(.t14).foregroundStyle(Palette.muted)
             RowCard {
+                Button { model.present(AiImport()) } label: { Row(title: "AI import", value: "", chevron: true, height: Size.controlRow) }
+                    .buttonStyle(RowStyle())
                 Button { model.present(ImportHistory()) } label: { Row(title: "Import history", value: "", chevron: true, height: Size.controlRow) }
                     .buttonStyle(RowStyle())
                 // It removes, so it shows the trash, not a chevron to a page.
