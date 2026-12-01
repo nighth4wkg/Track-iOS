@@ -351,6 +351,8 @@ struct RowCard<Content: View>: View {
 struct Row<Trailing: View>: View {
     let title: String
     var tint = Palette.text
+    /// Settings rows are a control row tall whatever they hold (the PWA's .settings rows).
+    var height = Size.row
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
@@ -359,15 +361,16 @@ struct Row<Trailing: View>: View {
             trailing
         }
         .padding(Space.s4)
-        .frame(minHeight: Size.row)
+        .frame(minHeight: height)
         .contentShape(Rectangle())
     }
 }
 
 extension Row where Trailing == RowValue {
     /// A row with a value at its end, and a chevron when it opens something.
-    init(title: String, tint: Color = Palette.text, value: String, color: Color = Palette.muted, chevron: Bool = false) {
-        self.init(title: title, tint: tint) { RowValue(text: value, color: color, chevron: chevron) }
+    init(title: String, tint: Color = Palette.text, value: String, color: Color = Palette.muted, chevron: Bool = false, icon: Icon = .next,
+         height: CGFloat = Size.row) {
+        self.init(title: title, tint: tint, height: height) { RowValue(text: value, color: color, chevron: chevron, icon: icon) }
     }
 }
 
@@ -375,11 +378,13 @@ struct RowValue: View {
     let text: String
     var color = Palette.muted
     var chevron = false
+    /// The end icon when `chevron`: the chevron to a page, or what the row does (download, trash).
+    var icon = Icon.next
 
     var body: some View {
         HStack(spacing: Space.s2) {
             if !text.isEmpty { Text(text).type(.t14).monospacedDigit().foregroundStyle(color).lineLimit(1) }
-            if chevron { Icon.next.image(IconSize.small).foregroundStyle(Palette.muted) }
+            if chevron { icon.image(IconSize.small).foregroundStyle(Palette.muted) }
         }
     }
 }

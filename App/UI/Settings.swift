@@ -32,7 +32,7 @@ struct SettingsScreen: View {
                 case .about: about
                 }
             }
-            .padding(.top, Space.s6)
+            .padding(.top, Space.s3)
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in restore(result) }
         .sensoryFeedback(.success, trigger: restored)
@@ -40,23 +40,64 @@ struct SettingsScreen: View {
     }
 
     private func training(_ settings: TrackCore.Settings) -> some View {
-        RowCard {
-            Row(title: "Weight unit") {
-                Seg(label: "Weight unit", options: [(value: TrackCore.Settings.Unit.kg, text: "kg"), (value: .lb, text: "lb")],
-                    value: Binding(get: { settings.unit }, set: { unit in model.update { $0.settings.unit = unit } }), compact: true)
+        VStack(alignment: .leading, spacing: Space.s3) {
+            Text("General").type(.t14).foregroundStyle(Palette.muted)
+            RowCard {
+                Row(title: "Weight unit", height: Size.controlRow) {
+                    Seg(label: "Weight unit", options: [(value: TrackCore.Settings.Unit.kg, text: "kg"), (value: .lb, text: "lb")],
+                        value: Binding(get: { settings.unit }, set: { unit in model.update { $0.settings.unit = unit } }), compact: true)
+                }
+                titled("Weekly goal", "Days a week") {
+                    RoundButton(icon: .minus, label: "One day fewer", size: IconSize.medium) { model.update { $0.settings.weeklyGoal -= 1 } }
+                        .disabled(settings.weeklyGoal <= Limits.weeklyGoal.lowerBound)
+                    Text("\(settings.weeklyGoal)").type(.t16).monospacedDigit().foregroundStyle(Palette.text)
+                    RoundButton(icon: .plus, label: "One day more", size: IconSize.medium) { model.update { $0.settings.weeklyGoal += 1 } }
+                        .disabled(settings.weeklyGoal >= Limits.weeklyGoal.upperBound)
+                }
+                .sensoryFeedback(.selection, trigger: settings.weeklyGoal)
             }
-            Button { model.present(RestList()) } label: { Row(title: "Rest timer", value: "\(clock(settings.restSeconds)) min", chevron: true) }
+            Text("Workout").type(.t14).foregroundStyle(Palette.muted).padding(.top, Space.s3)
+            RowCard {
+                Button { model.present(RestList()) } label: {
+                    Row(title: "Rest timer", value: "\(clock(settings.restSeconds)) min", chevron: true, height: Size.controlRow)
+                }
                 .buttonStyle(RowStyle())
                 .readies { model.ready(RestList()) }
-            Row(title: "Log sets") {
-                Seg(label: "Log sets", options: [(value: TrackCore.Settings.LogSets.auto, text: "Auto"), (value: .manual, text: "Tap")],
-                    value: Binding(get: { settings.logSets ?? .auto }, set: { mode in model.update { $0.settings.logSets = mode } }), compact: true)
-            }
-            goal(settings.weeklyGoal)
-            if alertsOff, let url = URL(string: UIApplication.openSettingsURLString) {
-                Link(destination: url) { Row(title: "Rest alerts are off", value: "Allow", chevron: true) }.buttonStyle(RowStyle())
+                titled("Log sets", settings.logSets == .manual ? "Tap ✓ to log each set" : "Typing RIR logs the set") {
+                    Seg(label: "Log sets", options: [(value: TrackCore.Settings.LogSets.auto, text: "Auto"), (value: .manual, text: "Tap")],
+                        value: Binding(get: { settings.logSets ?? .auto }, set: { mode in model.update { $0.settings.logSets = mode } }), compact: true)
+                }
+                titled("Suggest weights", "From last time") {
+                    Toggle("Suggest weights", isOn: Binding(get: { settings.suggest == true }, set: { on in model.update { $0.settings.suggest = on } }))
+                        .labelsHidden().tint(Palette.accent)
+                }
+                if settings.suggest == true {
+                    titled("Auto-adjust", "Hard set, go lighter") {
+                        Toggle("Auto-adjust: after a hard set the next sets go lighter",
+                               isOn: Binding(get: { settings.adapt == true }, set: { on in model.update { $0.settings.adapt = on } }))
+                            .labelsHidden().tint(Palette.accent)
+                    }
+                }
+                if alertsOff, let url = URL(string: UIApplication.openSettingsURLString) {
+                    Link(destination: url) { Row(title: "Rest alerts are off", value: "Allow", chevron: true, height: Size.controlRow) }.buttonStyle(RowStyle())
+                }
             }
         }
+    }
+
+    /// A settings row of a title over a muted line, and its control at the end.
+    private func titled<Trailing: View>(_ title: String, _ line: String, @ViewBuilder _ trailing: () -> Trailing) -> some View {
+        HStack(spacing: Space.s3) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).type(.t16).foregroundStyle(Palette.text)
+                Text(line).type(.t14).foregroundStyle(Palette.muted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            trailing()
+        }
+        .padding(Space.s4)
+        .frame(minHeight: Size.controlRow)
+        .contentShape(Rectangle())
     }
 
     private var data: some View {
@@ -77,49 +118,30 @@ struct SettingsScreen: View {
     }
 
     private var about: some View {
-        VStack(alignment: .leading, spacing: Space.s3) {
-            VStack(alignment: .leading, spacing: Space.s2) {
-                Text("A personal project").type(.t16).foregroundStyle(Palette.text)
-                Text("Built with AI for my own training. Expect rough edges.").type(.t14).foregroundStyle(Palette.muted)
+        RowCard {
+            Button {
+                UIPasteboard.general.string = Self.contact
+                copied = true
+            } label: {
+                // Where to write, not only a name (owner: say it's Discord).
+                titled("Found a problem?", "\(Self.contact) on Discord") { RowValue(text: copied ? "Copied" : "Copy") }
             }
-            .pad()
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .raised()
-            RowCard {
-                Button {
-                    UIPasteboard.general.string = Self.contact
-                    copied = true
-                } label: {
-                    // Where to write, not only a name (owner: say it's Discord).
-                    HStack(spacing: Space.s3) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text("Found a problem?").type(.t16).foregroundStyle(Palette.text)
-                            Text("Message \(Self.contact) on Discord").type(.t14).foregroundStyle(Palette.muted)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        RowValue(text: copied ? "Copied" : "Copy")
-                    }
-                    .padding(Space.s4)
-                    .frame(minHeight: Size.row)
-                    .contentShape(Rectangle())
-                }
+            .buttonStyle(RowStyle())
+            .accessibilityLabel("Found a problem? " + (copied ? "Discord username copied" : "Copy Discord username \(Self.contact)"))
+            .sensoryFeedback(.success, trigger: copied) { _, now in now }
+            .task(id: copied) { if copied { try? await Task.sleep(for: Self.copiedFor); copied = false } }
+            Button { model.present(PrivacyPage()) } label: { Row(title: "Privacy", value: "", chevron: true, height: Size.controlRow) }
                 .buttonStyle(RowStyle())
-                .accessibilityLabel("Found a problem? " + (copied ? "Discord username copied" : "Copy Discord username \(Self.contact)"))
-                .sensoryFeedback(.success, trigger: copied) { _, now in now }
-                .task(id: copied) { if copied { try? await Task.sleep(for: Self.copiedFor); copied = false } }
-                Button { model.present(PrivacyPage()) } label: { Row(title: "Privacy", value: "", chevron: true) }
-                    .buttonStyle(RowStyle())
-                    .readies { model.ready(PrivacyPage()) }
-                Button { model.present(MotionList()) } label: {
-                    Row(title: "Motion", value: Motion.speeds.first { $0.scale == Motion.picked(motion) }?.name ?? "", chevron: true)
-                }
-                .buttonStyle(RowStyle())
-                .readies { model.ready(MotionList()) }
-                Row(title: "Version", value: Self.version)
-                    // Hidden, for checking motion on this iPhone: every motion run by itself on a copy that's never saved.
-                    .onLongPressGesture(minimumDuration: Self.holdForCheck) { MotionCheck.arm(model) }
-                    .accessibilityAction(named: "Motion test") { MotionCheck.arm(model) }
+                .readies { model.ready(PrivacyPage()) }
+            Button { model.present(MotionList()) } label: {
+                Row(title: "Motion", value: Motion.speeds.first { $0.scale == Motion.picked(motion) }?.name ?? "", chevron: true, height: Size.controlRow)
             }
+            .buttonStyle(RowStyle())
+            .readies { model.ready(MotionList()) }
+            Row(title: "Version", value: Self.version, height: Size.controlRow)
+                // Hidden, for checking motion on this iPhone: every motion run by itself on a copy that's never saved.
+                .onLongPressGesture(minimumDuration: Self.holdForCheck) { MotionCheck.arm(model) }
+                .accessibilityAction(named: "Motion test") { MotionCheck.arm(model) }
         }
     }
 
@@ -129,24 +151,6 @@ struct SettingsScreen: View {
         [(value: .training, text: "Training", icon: { (_: Bool) -> AnyView in AnyView(TrackMark(size: IconSize.logo)) }),
          (value: .data, text: "Data", icon: { (on: Bool) -> AnyView in AnyView(Icon.data.image(IconSize.logo, bold: on)) }),
          (value: .about, text: "About", icon: { (on: Bool) -> AnyView in AnyView(Icon.about.image(IconSize.logo, bold: on)) })]
-    }
-
-    /// Weekly goal: the days a week, one fewer or one more.
-    private func goal(_ days: Int) -> some View {
-        HStack(spacing: Space.s3) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Weekly goal").type(.t16).foregroundStyle(Palette.text)
-                Text("\(count(days, "day")) a week").type(.t14).monospacedDigit().foregroundStyle(Palette.muted)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            RoundButton(icon: .minus, label: "One day fewer", size: IconSize.medium) { model.update { $0.settings.weeklyGoal -= 1 } }
-                .disabled(days <= Limits.weeklyGoal.lowerBound)
-            RoundButton(icon: .plus, label: "One day more", size: IconSize.medium) { model.update { $0.settings.weeklyGoal += 1 } }
-                .disabled(days >= Limits.weeklyGoal.upperBound)
-        }
-        .pad()
-        .frame(minHeight: Size.row)
-        .sensoryFeedback(.selection, trigger: days)
     }
 
     private func restore(_ result: Result<URL, Error>) {

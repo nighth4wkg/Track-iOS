@@ -181,7 +181,7 @@ struct WorkoutScreen: View {
                 ExerciseCard.number((active.exercises.firstIndex { $0.id == exercise.id } ?? 0) + 1, current: exercise.id == current)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(exercise.name).type(.t16).foregroundStyle(Palette.text)
-                    Text(ExerciseCard.detail(exercise, last: previous?.match(exercise), unit)).type(.t14).foregroundStyle(Palette.muted)
+                    Text(ExerciseCard.detail(exercise, last: model.training.last(exercise, previous: previous), unit)).type(.t14).foregroundStyle(Palette.muted)
                 }
             }
         }
@@ -194,7 +194,7 @@ struct WorkoutScreen: View {
         let here: String? = focus.flatMap { id in exercise.sets.contains { id.hasPrefix($0.id) } ? id : nil }
         return ExerciseCard(exercise: exercise, number: index + 1, current: current == exercise.id, open: expanded == exercise.id, unit: unit,
                             autoLog: settings.logSets != .manual, bests: model.bests,
-                            last: previous?.match(exercise),
+                            last: model.training.last(exercise, previous: previous),
                             restSeconds: settings.restSeconds, muscle: muscle, focus: $focus, focusHere: here,
                             onOpen: { Motion.tap { opened = exercise.id } },
                             onOptions: { focus = nil; model.present(ExerciseOptions(exerciseId: exercise.id)) },

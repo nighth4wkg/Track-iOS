@@ -71,6 +71,8 @@ final class AppModel {
     /// Why the saved copy couldn't be read, if it couldn't. The app then starts empty without overwriting it.
     private(set) var loadError: String?
     var confirm: Confirm?
+    /// The swap picker's Today only / Always, kept while the app runs as the PWA keeps it on the workout.
+    var swapToday = true
     var toast: Toast?
     /// A live Undo a newer pill set aside, with the seconds it had left: it comes back when that pill goes.
     @ObservationIgnored private var aside: (toast: Toast, left: Double)?

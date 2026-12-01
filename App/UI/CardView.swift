@@ -93,7 +93,7 @@ final class CardView: UIView {
             }]
             hold.isEnabled = next.onArrange != nil
             name.show(next.exercise.name)
-            muscle.show(next.muscle + dot + "Rest \(clock(next.restSeconds))")
+            muscle.show(next.exercise.was.map { "Instead of \($0)" } ?? next.muscle + dot + "Rest \(clock(next.restSeconds))")
             options.accessibilityLabel = "\(next.exercise.name) options"
             remove.accessibilityLabel = "Remove \(next.exercise.name)"
             closed.isHidden = next.open && !blend

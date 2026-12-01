@@ -47,25 +47,30 @@ extension AppModel {
         }
     }
 
-    /// Swaps an exercise for another, same place and sets, in the workout (`inWorkout`) or the split, and in the split it
-    /// belongs to as well. When that split has it, this asks first; from a workout the split changes now, so discarding
-    /// the workout doesn't undo the swap (as on the website).
-    func swap(_ exercise: Exercise, for name: String, inWorkout: Bool, splitId: String?) {
+    /// Swaps a workout's exercise (swapActive): sets already done stay on the old one, as a card of its own. For today
+    /// only its split keeps the name it had; always, the split changes too, which asks first. Undo puts it back.
+    func swap(_ exercise: Exercise, for name: String) {
+        guard let active = training.active else { return }
+        let slot = training.splits.first { $0.id == active.splitId }?.exercises.first { $0.id == exercise.id }
+        let today = slot != nil && swapToday
+        let before = active.exercises.first { $0.id == exercise.id } ?? exercise
+        let keptId = newID(), splitName = today ? nil : slot?.name
         let change: () -> Void = { [weak self] in
-            self?.update { training in
-                if inWorkout { training.updateActive(exercise: exercise.id) { $0.name = name } }
-                guard let splitId else { return }
-                training.edit(splitId) { split in
-                    if let at = split.exercises.firstIndex(where: { $0.id == exercise.id }) { split.exercises[at].name = name }
-                }
+            guard let self else { return }
+            update { training in
+                training.swapActive(exercise.id, for: name, was: today ? before.was ?? before.name : nil, keptId: keptId)
+                if !today { training.edit(active.splitId) { if let at = $0.exercises.firstIndex(where: { $0.id == exercise.id }) { $0.exercises[at].name = name } } }
+            }
+            show(today ? "Swapped for today." : "Swapped.") { [weak self] in
+                guard let self else { return false }
+                var next = training
+                guard next.unswapActive(session: active.id, before: before, keptId: keptId, splitName: splitName) else { return false }
+                update { $0 = next }
+                return true
             }
         }
-        guard let split = training.splits.first(where: { $0.id == splitId }), split.exercises.contains(where: { $0.id == exercise.id })
-        else { change(); return }
-        confirm = Confirm(title: "Use \(name) instead?",
-                          message: inWorkout ? "It replaces \(exercise.name) here and in \(split.name), even if you discard this workout."
-                                             : "It replaces \(exercise.name) in \(split.name). Past workouts stay as they are.",
-                          label: "Swap", action: change)
+        if today || slot == nil { change(); return }
+        confirm = Confirm(title: "Use \(name) instead?", message: "Your split changes too.", label: "Swap", action: change)
     }
 
     /// The owner's rule, as the PWA's: a workout saves only when every set is done (the header's count is full).

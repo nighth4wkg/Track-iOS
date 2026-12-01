@@ -82,9 +82,18 @@ struct ExerciseOptions: View {
                 RowCard {
                     Button {
                         close()
-                        model.present(ExercisePicker(replacing: exercise.name) { name in
-                            model.swap(exercise, for: name, inWorkout: true, splitId: model.training.active?.splitId)
-                        }, tall: true)
+                        let training = model.training, unit = training.settings.unit
+                        let inSplit = training.splits.first { $0.id == training.active?.splitId }?.exercises.contains { $0.id == exercise.id } == true
+                        let swapFor = Binding(get: { model.swapToday }, set: { model.swapToday = $0 })
+                        model.present(ExercisePicker(
+                            replacing: exercise.name,
+                            top: inSplit ? AnyView(Seg(label: "Swap for", options: [(value: true, text: "Today only"), (value: false, text: "Always")], value: swapFor)) : nil,
+                            match: LiftTable.muscles(for: exercise.name, choices: training.settings.lifts ?? [:]).first ?? "Exercise",
+                            detail: { name in
+                                let set = training.latest(name)?.sets.first
+                                return set.map { "Last \(TrainingSet.display(kg: $0.kg, unit: unit)) \(unit.rawValue) × \($0.reps.map(String.init) ?? "")" }
+                            }
+                        ) { name in model.swap(exercise, for: name) }, tall: true)
                     } label: { Row(title: "Swap exercise", value: "", chevron: true) }
                     .buttonStyle(RowStyle())
                     Button { model.update { $0.updateActive(exercise: exerciseId) { $0 = $0.cyclingSides() } } } label: { Row(title: "Sides", value: sides) }

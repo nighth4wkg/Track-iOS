@@ -9,6 +9,16 @@ extension Training {
             .max { a, b in a.finishedAt! == b.finishedAt! ? a.id < b.id : a.finishedAt! < b.finishedAt! }
     }
 
+    /// The newest logged exercise of this name (however it's written), in any workout.
+    public func latest(_ name: String) -> Exercise? {
+        sessions.lazy.flatMap(\.exercises).first { exerciseKey($0.name) == exerciseKey(name) }
+    }
+
+    /// Last time's take on a workout's exercise: one swapped in for today has its own (its place's was the other one's).
+    public func last(_ exercise: Exercise, previous: Session?) -> Exercise? {
+        exercise.was == nil ? previous?.match(exercise) : latest(exercise.name)
+    }
+
     /// Starts the rest timer: it runs for the rest length set in Settings.
     public mutating func startRest(now: Int = nowMillis()) { restUntil = now + settings.restSeconds * 1000 }
 
