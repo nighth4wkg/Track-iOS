@@ -7,6 +7,8 @@ struct HomeScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.tabTraining) private var training
     @State private var arranging = false
+    /// The empty Home's import offer, hidden for good with its ×.
+    @AppStorage("importOfferHidden") private var offerHidden = false
     /// A split's card and its arranging row are one row: each glides to where the other is.
     @Namespace private var rows
 
@@ -35,10 +37,42 @@ struct HomeScreen: View {
                 Label(error, systemImage: Icon.warning.rawValue).type(.t14).foregroundStyle(Palette.danger).padding(.top, Space.s4)
             }
             UpNextCard(training: training, next: next, now: now).padding(.top, Space.s4)
+            // Until the first workout: bring history from another app.
+            if !offerHidden && training.sessions.isEmpty && training.active == nil { offer.padding(.top, Space.s3) }
             if !training.splits.isEmpty { splits(training, next: next?.split.id).padding(.top, Space.s6) }
         }
         .background(SplitsTick())
         .onChange(of: training.splits.count) { _, count in if count < 2 { arranging = false } }
+    }
+
+    private var offer: some View {
+        HStack(spacing: 0) {
+            Button { model.present(ImportHistory()) } label: {
+                HStack(spacing: Space.s3) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Used another app?").type(.t16).foregroundStyle(Palette.text)
+                        Text("Import a CSV file").type(.t14).foregroundStyle(Palette.muted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Icon.next.image(IconSize.small).foregroundStyle(Palette.muted)
+                }
+                .padding(.vertical, Space.s3).padding(.leading, Space.s4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(RowStyle())
+            Button {
+                offerHidden = true
+                model.show("Find it in Settings › Data.")
+            } label: {
+                Icon.close.image(IconSize.small).foregroundStyle(Palette.muted)
+                    .frame(width: Size.compact, height: Size.compact).raised(.control, .pill)
+                    .frame(width: Size.control, height: Size.control).contentShape(Rectangle())
+            }
+            .buttonStyle(CardStyle())
+            .accessibilityLabel("Hide this")
+            .padding(.horizontal, Space.s4)
+        }
+        .raised()
     }
 
     private func splits(_ training: Training, next: String?) -> some View {
