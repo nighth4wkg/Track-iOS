@@ -68,7 +68,9 @@ final class TrackTour: XCTestCase {
         tap(button("label BEGINSWITH 'Badges'"), "Badges"); snap("35-achievements", after: 0.8); dismissSheet()
         let lift = button("label BEGINSWITH 'Bench Press'")
         if !lift.isHittable { app.swipeUp() }
-        tap(lift, "a lift"); snap("36-lift", after: 1); back("lift")
+        tap(lift, "a lift"); snap("36-lift", after: 1)
+        // The swipe back (Pages): Progress again, not the lift.
+        app.swipeRight(); snap("36b-swiped-back", after: 0.8)
 
         tap(button("label == 'Rank'"), "Rank"); snap("37-rank", after: 0.8)
         tap(button("label BEGINSWITH 'Chest'"), "Chest"); snap("38-rank-open", after: 0.6)
