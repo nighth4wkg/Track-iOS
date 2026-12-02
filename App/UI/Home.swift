@@ -185,11 +185,12 @@ private struct SplitsTick: View {
 
 /// Swipe to arm, only while there's something to arm (the workout in progress).
 private struct ArmIf: ViewModifier {
+    @Environment(AppModel.self) private var model
     let on: Bool
     @Binding var armed: Bool
 
     func body(content: Content) -> some View {
-        if on { content.swipeToArm($armed) } else { content }
+        if on { content.swipeToArm($armed, delete: model.discard) } else { content }
     }
 }
 
@@ -270,7 +271,7 @@ private struct SplitCard: View {
         }
         .clipShape(Corner.card.shape)
         .raised()
-        .swipeToArm($armed)
+        .swipeToArm($armed) { model.deleteSplit(split) }
     }
 }
 

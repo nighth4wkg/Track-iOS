@@ -357,7 +357,6 @@ final class Arming: NSObject, UIGestureRecognizerDelegate {
     init(_ view: UIView, changed: @escaping (Bool) -> Void) {
         self.changed = changed
         super.init()
-        guard !AB.noSwipe else { return }
         let pan = UIPanGestureRecognizer(target: self, action: #selector(panned))
         pan.delegate = self
         view.addGestureRecognizer(pan)

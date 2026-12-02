@@ -250,7 +250,7 @@ struct CardList: UIViewControllerRepresentable {
                 for id in ahead { measure(id) }
                 for id in changed where cards[id]?.needsSets == true && rows[id]?.card?.open == true { cards[id]?.buildSets() }
             }
-            let animate = animated && view.window != nil && !AB.stillList
+            let animate = animated && view.window != nil
             let change = { [self] in
                 for id in changed where !fresh.contains(id) { refresh(id) }
                 for id in changed where !ahead.contains(id) { measure(id) }

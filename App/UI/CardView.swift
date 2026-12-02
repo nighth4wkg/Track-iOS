@@ -65,6 +65,7 @@ final class CardView: UIView {
             model?.removeExercise(card.exercise)
         }
         remove.alpha = 0
+        name.accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Remove") { [weak self] _ in self?.remove.action(); return true }]
         clip.addSubview(heading)
         arming = Arming(heading) { [weak self] in self?.arm($0) }
     }
@@ -185,7 +186,7 @@ final class CardView: UIView {
         defer { card = now }
         let height = place(width, apply: false)
         guard next.open, let sets else { return height }
-        return height + sets.change(to: AB.noRows ? 0 : next.exercise.sets.count, width - Space.s4 * 2)
+        return height + sets.change(to: next.exercise.sets.count, width - Space.s4 * 2)
     }
 
     override func layoutSubviews() {
@@ -292,7 +293,7 @@ private final class SetsView: UIView {
         for (column, title) in zip(columns, ["Set", "Last", card.unit.rawValue, "Reps", "RIR", "Done"]) { column.show(title) }
         let labels = exercise.setLabels
         let next = exercise.sets.firstIndex { !$0.done }
-        let ids = AB.noRows ? [] : exercise.sets.map(\.id)
+        let ids = exercise.sets.map(\.id)
         for id in order where !ids.contains(id) { if let row = rows[id] { gone(row) }; rows[id] = nil }
         for (index, set) in exercise.sets.enumerated() where ids.contains(set.id) {
             let row = rows[set.id] ?? {

@@ -20,7 +20,7 @@ struct RestTimer: View {
         let resting = until != nil && until != over
         // Up from below the screen's edge as a rest starts, back down as it ends or is skipped (the PWA's .rest); the
         // one in the keyboard's bar just shows.
-        let moving = !compact && !still && !AB.stillRest
+        let moving = !compact && !still
         ZStack {
             if let until, resting {
                 // The rise is on this holder, which stays through a ±: on the clock it went with each new clock (its

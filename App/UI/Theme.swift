@@ -133,10 +133,9 @@ enum Motion {
     /// The app's pace: the most anything moving a distance (a card, the page's scroll) goes in one frame at its
     /// fastest, in points. A move as long whatever its distance stepped further a frame the further it went, so a
     /// card opening on many sets read as a stutter at 60 Hz while a set added didn't (build 109). The owner's pick by
-    /// eye on build 110 (its Finer steps, three quarters of 17); -ab-step to judge another. Sheets keep `travel`: at
+    /// eye on build 110 (its Finer steps, three quarters of 17). Sheets keep `travel`: at
     /// this pace their height read as too slow (build 110).
-    static let step = AB.number("-ab-step") ?? paceStep
-    static let paceStep = 12.75
+    static let step = 12.75
     /// The rate the pace was picked at: a slower screen takes longer rather than stepping further.
     static let paceRate = 60.0
     /// Settings › Motion: every length of the app's own times the one picked (the lengths above are Default, 1; each
@@ -147,7 +146,7 @@ enum Motion {
     static let defaultSpeed = 1.0
     /// The pick kept, or Default for none or one no longer listed (1.32, 1.23 from before).
     static func picked(_ kept: Double?) -> Double { kept.flatMap { kept in speeds.first { $0.scale == kept }?.scale } ?? defaultSpeed }
-    static var pace: Double { AB.pace * picked(UserDefaults.standard.object(forKey: speedKey) as? Double) }
+    static var pace: Double { picked(UserDefaults.standard.object(forKey: speedKey) as? Double) }
     /// How long a move of `distance` points takes at the app's pace, at the screen's rate: no shorter than `normal`
     /// (a small move still eases), no longer than `travel`: nothing a tap moves takes longer than a page coming in (owner,
     /// 2026-11-09: "some is fast some is slow"; a long move took up to 0.8 s, as the PWA).
@@ -172,7 +171,7 @@ enum Motion {
     /// A finger's own move (an arranged row let go, typing) changes without it.
     /// Callable from the model (not main-actor isolated), whose changes all run on the main thread.
     static func tap(_ change: () -> Void) {
-        MainActor.assumeIsolated { if still || AB.stillTap { change() } else { Refresh.hold(travel); withAnimation(move, change) } }
+        MainActor.assumeIsolated { if still { change() } else { Refresh.hold(travel); withAnimation(move, change) } }
     }
 }
 

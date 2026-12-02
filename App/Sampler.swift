@@ -184,26 +184,3 @@ final class Sampler: Thread, @unchecked Sendable {
         for (k, v) in top(ours, 15) { log.log("probe \(action, privacy: .public) ours \(v) \(String(k.prefix(200)), privacy: .public)") }
     }
 }
-
-/// Bench-only A/B switches: each turns one kind of motion off (as Reduce Motion does), or one speed-up on, so a part
-/// that drops frames can be checked against the other way on one install.
-enum AB {
-    /// The launch's switches.
-    private static let args = ProcessInfo.processInfo.arguments
-    /// Card open, measuring only: a card's sets without their rows (what the rows cost against the rest).
-    static let noRows = args.contains("-ab-no-rows")
-    /// Card open, measuring only: rows without their swipe and hold (a UIKit recognizer each).
-    static let noSwipe = args.contains("-ab-no-swipe")
-    static let stillRest = args.contains("-still-rest")
-    static let stillTap = args.contains("-still-tap")         // a tap's change (Motion.tap): cards, rows, arranging
-    /// The workout's list (CardList): its changes shown at once, without iOS animating the heights (what the animation costs there).
-    static let stillList = args.contains("-ab-still-list")
-    /// How many times as long every move of the app's own takes (iOS's own, as the keyboard's, don't change): -ab-pace
-    /// 1.5 to judge a length by eye, -ab-slow (10) to see what jumps in a move.
-    static let pace = number("-ab-pace") ?? (args.contains("-ab-slow") ? 10 : 1)
-    /// A number after the switch (-ab-pace 1.5).
-    static func number(_ name: String) -> Double? {
-        guard let at = args.firstIndex(of: name), at + 1 < args.count, let value = Double(args[at + 1]), value > 0 else { return nil }
-        return value
-    }
-}

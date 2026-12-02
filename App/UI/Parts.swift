@@ -692,20 +692,19 @@ struct SidewaysPan: UIGestureRecognizerRepresentable {
 
 /// The PWA's swipe to arm: the row stays put; a swipe (or flick) left or a long press arms it (its end becomes a red
 /// delete), a swipe right disarms it. While armed, a tap on the row disarms instead of opening (the caller checks).
+/// VoiceOver's Delete action does what its delete does.
 struct SwipeToArm: ViewModifier {
     @Binding var armed: Bool
+    let delete: () -> Void
     /// How long a press arms it.
     static let hold = 0.5
 
-    @ViewBuilder func body(content: Content) -> some View {
-        if AB.noSwipe { content } else { armable(content) }
-    }
-
-    private func armable(_ content: Content) -> some View {
+    func body(content: Content) -> some View {
         content
             .contentShape(Rectangle())
             .gesture(SidewaysPan(right: armed) { x, velocity in armed = abs(velocity) > SidewaysPan.flick ? velocity < 0 : x < 0 })
             .onLongPressGesture(minimumDuration: Self.hold) { armed = true }
+            .accessibilityAction(named: "Delete", delete)
             .sensoryFeedback(.impact(weight: .heavy), trigger: armed) { _, now in now }
             // Its end's buttons cross-fade in place (the PWA's swapper), as it arms and disarms.
             .motion(on: armed, !Motion.still)
@@ -713,7 +712,7 @@ struct SwipeToArm: ViewModifier {
 }
 
 extension View {
-    func swipeToArm(_ armed: Binding<Bool>) -> some View { modifier(SwipeToArm(armed: armed)) }
+    func swipeToArm(_ armed: Binding<Bool>, delete: @escaping () -> Void) -> some View { modifier(SwipeToArm(armed: armed, delete: delete)) }
 }
 
 extension View {
