@@ -160,15 +160,16 @@ extension Array where Element == Session {
     /// Every exercise trained (pwa Progress.tsx lifts): its heaviest set, when it was last done, whether that workout
     /// set a new heaviest, and how far its best estimated 1RM in a workout rose from its first workout to its last.
     public var trainedLifts: [TrainedLift] {
-        var by: [String: TrainedLift] = [:]
+        var by: [String: TrainedLift] = [:], order: [String] = []
         for session in finished.sorted(by: { $0.finishedAt! < $1.finishedAt! }) { for exercise in session.exercises {
             let sets = exercise.sets.filter { $0.done && $0.isValid }
             guard !sets.isEmpty else { continue }
-            let kg = sets.map { $0.kg ?? 0 }.max()!, top = sets.map(\.estimate).max()!, was = by[exercise.name]
-            by[exercise.name] = TrainedLift(name: exercise.name, kg: Swift.max(kg, was?.kg ?? 0), last: session.finishedAt!,
+            let key = exerciseKey(exercise.name), kg = sets.map { $0.kg ?? 0 }.max()!, top = sets.map(\.estimate).max()!, was = by[key]
+            if was == nil { order.append(key) }
+            by[key] = TrainedLift(name: exercise.name, kg: Swift.max(kg, was?.kg ?? 0), last: session.finishedAt!,
                                             record: was.map { kg > $0.kg } ?? false, first: was?.first ?? top, gained: top - (was?.first ?? top))
         } }
-        return Swift.Array(by.values)
+        return order.map { by[$0]! } // first trained first, so ties keep that order (the PWA's Map)
     }
 
     /// One exercise's logged sets in each workout that has any, newest first (pwa Lift.tsx).

@@ -46,13 +46,7 @@ struct ProgressScreen: View {
     /// list whole, as History's filters do: glided, rows slid through each other (the PWA's lesson).
     private func exercises(_ lifts: [TrainedLift], now: Int) -> some View {
         let unit = training.settings.unit
-        let sorted = lifts.sorted { a, b in
-            switch order {
-            case .recent: a.last == b.last ? a.name < b.name : a.last > b.last
-            case .best: a.kg == b.kg ? a.name < b.name : a.kg > b.kg
-            case .gained: a.gained == b.gained ? a.name < b.name : a.gained > b.gained
-            }
-        }
+        let sorted = lifts.sorted { a, b in order == .recent ? a.last > b.last : order == .best ? a.kg > b.kg : a.gained > b.gained } // stable
         let list = all ? sorted : Array(sorted.prefix(Self.shown))
         // A row stays as it is only where the same exercise stays on the same spot; anywhere else it's swapped.
         let rows = list.indices.map { (key: "\(list[$0].name)\u{0}\($0)", lift: list[$0]) }
@@ -92,7 +86,7 @@ struct ProgressScreen: View {
                     .type(.t14).monospacedDigit().foregroundStyle(Palette.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(lift.kg > 0 ? "\(weight(lift.kg, unit)) \(unit.rawValue)" : "Bodyweight").type(.t14).monospacedDigit().foregroundStyle(Palette.text)
+            Text(lift.kg > 0 ? "\(TrainingSet.display(kg: lift.kg, unit: unit)) \(unit.rawValue)" : "Bodyweight").type(.t14).monospacedDigit().foregroundStyle(Palette.text)
             Icon.next.image(IconSize.small).foregroundStyle(Palette.muted)
         }
         .pad().raised().contentShape(Rectangle())
