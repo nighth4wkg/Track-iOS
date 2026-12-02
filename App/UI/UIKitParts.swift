@@ -42,6 +42,7 @@ final class Words: UILabel {
         (self.style, self.weight, self.mono) = (style, weight, mono)
         textColor = color
         numberOfLines = lines
+        lineBreakStrategy = [] // lines break as CSS's do
         textAlignment = align
         if let shrink { adjustsFontSizeToFitWidth = true; minimumScaleFactor = shrink }
         restyle()
@@ -352,6 +353,8 @@ extension Icon {
 /// right disarms it.
 final class Arming: NSObject, UIGestureRecognizerDelegate {
     var armed = false
+    /// Readied as the finger lands, so its buzz isn't late (Neon C).
+    private let buzz = UIImpactFeedbackGenerator(style: .heavy)
     private let changed: (Bool) -> Void
 
     init(_ view: UIView, changed: @escaping (Bool) -> Void) {
@@ -362,7 +365,13 @@ final class Arming: NSObject, UIGestureRecognizerDelegate {
         view.addGestureRecognizer(pan)
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(held))
         hold.minimumPressDuration = SwipeToArm.hold
+        hold.delegate = self
         view.addGestureRecognizer(hold)
+    }
+
+    func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        buzz.prepare()
+        return true
     }
 
     func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
@@ -384,7 +393,7 @@ final class Arming: NSObject, UIGestureRecognizerDelegate {
     private func set(_ now: Bool) {
         guard now != armed else { return }
         armed = now
-        if now { UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
+        if now { buzz.impactOccurred() }
         changed(now)
     }
 }
