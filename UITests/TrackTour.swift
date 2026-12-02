@@ -61,7 +61,7 @@ final class TrackTour: XCTestCase {
         tap(button("label == 'Cancel'"), "Cancel delete")
         app.swipeUp(); app.swipeUp(); Thread.sleep(forTimeInterval: 1) // a tap while it still glides only stops it
         tap(button("label == 'Note'"), "Note")
-        let note = app.textViews.firstMatch
+        let note = app.textFields.matching(NSPredicate(format: "placeholderValue == 'How did it go?'")).firstMatch
         if note.waitForExistence(timeout: 2) { note.typeText("Felt strong") } else { missing.append("note field"); print("TOUR missing: note field") }
         snap("30-session-note", after: 0.6)
         tap(button("label == 'Done'"), "note Done"); snap("31-done-toast", after: 0.4); back("session")
@@ -107,6 +107,8 @@ final class TrackTour: XCTestCase {
         tap(button("label == 'Home'"), "Home")
         tap(button("label == 'Start workout'"), "Start Upper")
         tap(button("label BEGINSWITH 'Why this target'"), "why target"); snap("57-why-target", after: 0.8); dismissSheet()
+        tap(button("label == 'Mark Set 1 done'"), "tick, grey target"); snap("71-cue-hint", after: 0.6) // targets: sets 1-2 only
+        button("label == 'Set 1 done'").swipeLeft(); tap(button("label == 'Delete Set 1'"), "delete set 1"); tap(button("label == 'Add set'"), "Add set")
         tap(button("label ENDSWITH ' options' AND NOT (label CONTAINS 'workout')"), "exercise options")
         tap(button("label BEGINSWITH 'Swap exercise'"), "Swap exercise"); snap("58-swap-picker", after: 1)
         tap(button("label == 'Use Barbell bench press'"), "Use Barbell bench press"); snap("59-swap-undo", after: 0.6)
@@ -134,8 +136,6 @@ final class TrackTour: XCTestCase {
         button("label == 'Mark Set 2 done'").swipeLeft()
         tap(button("label == 'Delete Set 2'"), "delete set 2 while typing"); snap("70a-replace-top", after: 0.1); snap("70-undo-typing", after: 0.5)
         tap(button("label == 'Done'"), "keyboard Done")
-        tap(button("label BEGINSWITH '2, Lat pulldown'"), "open Lat pulldown")
-        tap(button("label == 'Mark Set 1 done'"), "tick, target taken"); snap("71-cue-hint", after: 0.6)
         app.swipeUp(); app.swipeUp()
         tap(button("label == 'Add exercise'"), "Add exercise")
         tap(app.textFields.matching(NSPredicate(format: "placeholderValue == 'Search'")).firstMatch, "search")
