@@ -435,6 +435,16 @@ enum Moves {
         move.startAnimation()
     }
 
+    /// The shake (Motion.shake): sideways and back, added to wherever it sits.
+    @MainActor static func shake(_ layer: CALayer) {
+        guard !Motion.still else { return }
+        let move = CAKeyframeAnimation(keyPath: "position.x")
+        move.values = Motion.shake
+        move.isAdditive = true
+        move.duration = Motion.shakeLength
+        layer.add(move, forKey: "shake")
+    }
+
     /// The pop (Pop): swells from Pop.from past full size and settles, fading in over its first part.
     @MainActor static func pop(_ layer: CALayer) {
         guard !Motion.still else { return }

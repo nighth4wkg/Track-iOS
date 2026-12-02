@@ -132,6 +132,9 @@ enum Motion {
     /// A move and the frames just after it are over: what's taken down after one waits this long (a page gone back
     /// from, a closed sheet, the workout). At `travel` it came down in a move's last frames (build 131: 27-34 ms).
     static var settled: Double { travel * 1.5 }
+    /// An empty field's shake (the PWA's): its steps sideways in points, over `shakeLength`.
+    static let shake: [CGFloat] = [0, -8, 8, -6, 6, -3, 3, 0]
+    static var shakeLength: Double { 0.38 * pace }
     /// The app's pace: the most anything moving a distance (a card, the page's scroll) goes in one frame at its
     /// fastest, in points. A move as long whatever its distance stepped further a frame the further it went, so a
     /// card opening on many sets read as a stutter at 60 Hz while a set added didn't (build 109). The owner's pick by

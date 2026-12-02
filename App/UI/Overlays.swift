@@ -389,9 +389,10 @@ struct SheetFrame<Content: View>: View {
 
 /// The pill at the bottom (model.toast, the PWA's Toasts): a tick when something worked, Undo when there's something to
 /// bring back, an alert when something went wrong. In a window of its own over the app's, which touches pass through
-/// but for the pill, it sits `above` the floating bar under it (the nav pill, the rest timer, a docked button), on the
-/// keyboard while it's up and just above the highest sheet's top edge. A newer one rises into the place as the older
-/// goes up by its own height; pulled down past 40% of its height, or flicked, it goes.
+/// but for the pill, it sits `above` the floating bar under it (the nav pill, the rest timer, a docked button) and just
+/// above the highest sheet's top edge; while the keyboard is up it sits under the `top` bar instead, never over the row
+/// being typed in. A newer one rises into the place as the older goes up by its own height; pulled away from its place
+/// (down, or up at the top) past 40% of its height, or flicked, it goes.
 @MainActor final class Toasts: NSObject {
     static let shared = Toasts()
     private var window: Pass?
@@ -402,6 +403,8 @@ struct SheetFrame<Content: View>: View {
     private var ending: Task<Void, Never>?
     /// The floating bar under it and the gap to it (Shell).
     var above: CGFloat = 0 { didSet { if above != oldValue { place() } } }
+    /// The pinned top bar's bottom edge (the workout's header), which it sits under while typing.
+    var top: CGFloat = 0
     /// Let go this fast (pt/s) downward, it goes: the PWA's 1.2 px/ms.
     private static let flick: CGFloat = 1200
 
@@ -452,8 +455,7 @@ struct SheetFrame<Content: View>: View {
         host.didMove(toParent: window.rootViewController)
         let height = host.view.bounds.height
         shown = (toast, host, 0)
-        let bottom = place()
-        let rise = replacing ? height + Space.s3 : model.sheetTops.isEmpty ? height + bottom : -Space.s4
+        let rise = replacing ? height + Space.s3 : place()
         shown?.rise = rise
         host.view.transform = .init(translationX: 0, y: rise)
         host.view.alpha = 0
@@ -468,14 +470,20 @@ struct SheetFrame<Content: View>: View {
         if count { Moves.spring(Motion.travel, { self.place() }) } else { place() }
     }
 
+    /// Puts it in its place; returns how far off it comes in from (under the bars, or down from above at the top).
     @discardableResult private func place() -> CGFloat {
         guard let window, let view = shown?.host.view else { return 0 }
         let screen = window.bounds.height, height = view.bounds.height
+        if keyboard > 0 {
+            let y = max(top, statusBarHeight) + Space.s2
+            view.center = CGPoint(x: window.bounds.midX, y: y + height / 2)
+            return -(y + height)
+        }
         let base = (keyboard > 0 ? keyboard + Space.s4 : floatingGap) + above
         let over = model?.sheetTops.values.min().map { screen - $0 + Space.s2 } ?? 0
         let bottom = min(max(base, over), screen - statusBarHeight - Space.s2 - height)
         view.center = CGPoint(x: window.bounds.midX, y: screen - bottom - height / 2)
-        return bottom
+        return model?.sheetTops.isEmpty ?? true ? height + bottom : -Space.s4
     }
 
     private func pill(_ toast: Toast) -> AnyView { AnyView(Pill(toast: toast).environment(model)) }
@@ -500,11 +508,13 @@ struct SheetFrame<Content: View>: View {
 
     @objc private func pull(_ pan: UIPanGestureRecognizer) {
         guard let shown, let view = pan.view, view === shown.host.view else { return }
-        let down = max(0, pan.translation(in: view.superview).y)
+        // Away from its place: down at the bottom, up at the top.
+        let way: CGFloat = keyboard > 0 ? -1 : 1
+        let away = max(0, pan.translation(in: view.superview).y * way)
         switch pan.state {
-        case .changed: view.transform = .init(translationX: 0, y: down)
+        case .changed: view.transform = .init(translationX: 0, y: away * way)
         case .ended, .cancelled:
-            if down > view.bounds.height * closeShare || pan.velocity(in: view.superview).y > Self.flick { model?.endToast(shown.toast.id) }
+            if away > view.bounds.height * closeShare || pan.velocity(in: view.superview).y * way > Self.flick { model?.endToast(shown.toast.id) }
             else { Moves.spring { view.transform = .identity } }
         default: break
         }

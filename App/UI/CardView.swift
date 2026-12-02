@@ -417,6 +417,10 @@ final class SetRowView: UIView {
     private var replacing: String?
     private var done = false, best = false
     private var arming: Arming?
+    /// The empty fields the ✓ (or a typed RIR) asked for, red until a key goes in, and the words VoiceOver reads there.
+    private var cued = (fields: Set<String>(), words: "")
+    /// The buzz for an empty field, readied as the finger lands on the ✓.
+    private let warn = UINotificationFeedbackGenerator()
 
     private let label = Words(.t16, .text, weight: .semibold, mono: true, lines: 1, align: .center)
     private let lastWords = Words(.t12, .muted, mono: true, lines: 1, shrink: Shrink.figure, align: .center)
@@ -458,6 +462,7 @@ final class SetRowView: UIView {
             guard let self else { return }
             if arming?.armed == true { delete() } else { tapCheck() }
         }
+        check.addTarget(warn, action: #selector(UIFeedbackGenerator.prepare), for: .touchDown)
         addSubview(check)
         badge.backgroundColor = .greenWash
         badge.addSubview(badgeWords)
@@ -496,6 +501,7 @@ final class SetRowView: UIView {
         pending?.cancel(); pending = nil
         rirTyped = false
         told = nil
+        cued = ([], "")
         show(state.set, state.unit)
         render()
     }
@@ -527,9 +533,10 @@ final class SetRowView: UIView {
                 let grey = field.id == "kg" ? TrainingSet.display(kg: state.hint?.kg, unit: state.unit) : field.id == "reps" ? state.hint?.reps.map(String.init) ?? "" : ""
                 field.words.show(text.isEmpty ? grey : text)
                 field.words.textColor = text.isEmpty ? .placeholder : .text
-                field.well.ring = state.focused == field.id ? .accent : nil
+                let asked = cued.fields.contains(field.id)
+                field.well.ring = asked ? .danger : state.focused == field.id ? .accent : nil
                 field.well.accessibilityLabel = labels[field.id]
-                field.well.accessibilityValue = text
+                field.well.accessibilityValue = asked ? cued.words : text
                 field.well.accessibilityTraits = state.focused == field.id ? [.button, .selected] : .button
             }
             checkFill.surface = shown.done && !armed ? .green : .control
@@ -647,6 +654,7 @@ final class SetRowView: UIView {
         replacing = nil
         if let text { value += text } else { value = String(value.dropLast()) }
         if field == "kg" { weight = value } else if field == "reps" { reps = value } else { rir = value }
+        if !value.isEmpty { cued.fields.remove(field) }
         if let n = Int(rir), n > Limits.rir { rir = String(Limits.rir) }
         typedInto(field)
         render()
@@ -696,18 +704,38 @@ final class SetRowView: UIView {
         if !invalid { save(typed) }
         if state.autoLog, rirTyped, !rir.isEmpty, rir != told, rir != state.set.rir.map(String.init), !typed.done, let problem = raw.problem(state.unit) {
             told = rir
-            model?.problem(problem)
+            let gaps = empty(raw)
+            if gaps.isEmpty { model?.problem(problem) } else { cue(gaps) }
         }
+    }
+
+    /// The fields still empty for the set to log, weight first; the body alone needs no weight (`body`).
+    private func empty(_ set: TrainingSet) -> [String] { (set.kg == nil && !body ? ["kg"] : []) + (set.reps == nil ? ["reps"] : []) }
+
+    /// Asks for empty fields instead of a toast (the PWA's cue): red rings, the cursor in the first (the keyboard
+    /// stays up), a shake, a buzz, and VoiceOver taken there, where the field reads the toast's words. Nothing is saved.
+    private func cue(_ gaps: [String]) {
+        guard let state, let first = gaps.first else { return }
+        let words = TrainingSet(kg: gaps.contains("kg") ? nil : 0, reps: gaps.contains("reps") ? nil : 1).problem(state.unit) ?? ""
+        cued = (Set(gaps), words)
+        state.focus.wrappedValue = "\(state.set.id).\(first)"
+        render()
+        warn.notificationOccurred(.error)
+        for field in fields where cued.fields.contains(field.id) { Moves.shake(field.well.layer) }
+        UIAccessibility.post(notification: .layoutChanged, argument: fields.first { $0.id == first }?.well)
     }
     private var invalid: Bool { let raw = raw, kept = typed; return raw.kg != kept.kg || raw.reps != kept.reps || raw.rir != kept.rir }
 
     /// The ✓ answers what you see: it logs the typed numbers, an empty field taking its grey target, or un-logs a set
-    /// that just logged itself (and then it stays un-logged until its RIR is typed again). A number that can't log says why.
+    /// that just logged itself (and then it stays un-logged until its RIR is typed again). An empty field is asked for
+    /// (cue); a number that can't log says why.
     private func tapCheck() {
         guard let state else { return }
         let unit = state.unit, hint = state.hint
         let filled = state.set.typed(weight: weight.isEmpty ? TrainingSet.display(kg: hint?.kg, unit: unit) : weight,
                                      reps: reps.isEmpty ? hint?.reps.map(String.init) ?? "" : reps, rir: rir, unit: unit)
+        let gaps = state.set.done ? [] : empty(filled)
+        if !gaps.isEmpty { return cue(gaps) }
         flush()
         rirTyped = false
         model?.toggle(filled, in: state.exercise.id)
