@@ -28,8 +28,13 @@ struct ImportHistory: View {
         SheetFrame(title: title, subtitle: subtitle, foot: foot) {
             switch stage {
             case .file, .reading:
-                Button { choosing = true } label: { Text("Choose CSV file").type(.t16).fontWeight(.semibold).frame(maxWidth: .infinity) }
-                    .buttonStyle(SecondaryStyle())
+                Button { choosing = true } label: {
+                    Text("Choose CSV file").type(.t16).fontWeight(.semibold).foregroundStyle(Palette.accent)
+                        .frame(maxWidth: .infinity, minHeight: Size.emblem * 2)
+                        .overlay(Corner.inner.shape.strokeBorder(Palette.faint, style: StrokeStyle(lineWidth: Size.hairline * 2, dash: [Space.s2])))
+                        .contentShape(Corner.inner.shape)
+                }
+                    .buttonStyle(.plain)
                     .disabled(isReading)
                     .padding(.top, Space.s3)
                 if isReading { Working(what: "Matching exercise names…") }
