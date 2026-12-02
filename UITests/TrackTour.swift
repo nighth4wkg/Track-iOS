@@ -198,6 +198,7 @@ final class TrackTour: XCTestCase {
     }
 
     private func tap(_ element: XCUIElement, _ what: String) {
-        if element.waitForExistence(timeout: 4), element.isHittable { element.tap() } else { missing.append(what); print("TOUR missing: \(what)") }
+        if element.waitForExistence(timeout: 4), !element.isHittable { app.swipeUp() } // below the fold on a small phone
+        if element.exists, element.isHittable { element.tap() } else { missing.append(what); print("TOUR missing: \(what)") }
     }
 }
