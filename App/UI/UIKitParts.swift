@@ -414,7 +414,7 @@ enum Moves {
 
     @MainActor private static func move(_ length: Double, _ change: @escaping () -> Void) { spring(length, change) }
 
-    @MainActor private static func spring(_ length: Double, _ change: @escaping () -> Void, completion: ((Bool) -> Void)? = nil) {
+    @MainActor static func spring(_ length: Double, _ change: @escaping () -> Void, completion: ((Bool) -> Void)? = nil) {
         // Reduce Motion, here for every move: a caller without its own check moved (a card resized by typing).
         if Motion.still { UIView.performWithoutAnimation(change); completion?(true); return }
         Refresh.hold(length)
@@ -505,8 +505,7 @@ final class RollView: UIView {
             column.numberOfLines = 0
             let style = NSMutableParagraphStyle()
             style.minimumLineHeight = line; style.maximumLineHeight = line
-            column.attributedText = NSAttributedString(string: char.isNumber ? "0123456789".map(String.init).joined(separator: "
-") : String(char), attributes: [.paragraphStyle: style])
+            column.attributedText = NSAttributedString(string: char.isNumber ? "0123456789".map(String.init).joined(separator: "\n") : String(char), attributes: [.paragraphStyle: style])
             column.sizeToFit()
             window.frame.size = CGSize(width: column.bounds.width, height: line)
             window.addSubview(column)
@@ -525,9 +524,7 @@ final class RollView: UIView {
         }
         place(true)
         guard moving else { return place(false) }
-        let move = UIViewPropertyAnimator(duration: Motion.normal, timingParameters: UICubicTimingParameters(controlPoint1: Motion.curve.start, controlPoint2: Motion.curve.end))
-        move.addAnimations { place(false) }
-        move.startAnimation()
+        Moves.spring { place(false) }
     }
 }
 

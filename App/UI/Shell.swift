@@ -56,9 +56,10 @@ struct Shell: View {
             }
             SheetLayer()
             AskLayer()
-            ToastLayer(above: covered || keyboard > 0 ? (bar > 0 ? bar + Space.s3 : 0) : Size.nav + Space.s3, keyboard: keyboard)
         }
         .onPreferenceChange(FloatingBar.self) { bar = $0 }
+        .onChange(of: covered || keyboard > 0 ? (bar > 0 ? bar + Space.s3 : 0) : Size.nav + Space.s3, initial: true) { Toasts.shared.above = $1 }
+        .onAppear { Toasts.shared.start(model) }
         .background(Backdrop())
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { keyboard = ($0.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0 }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = 0 }

@@ -1,5 +1,6 @@
 import SwiftUI
 import TrackCore
+import UIKit
 
 // What shows over the screen, as the PWA's: sheets (ui/parts.tsx Sheet), the question before something that can't be
 // taken back (AskSheet) and the pill at the bottom (Toasts). They come and go on Motion's curves (Theme).
@@ -253,65 +254,133 @@ struct AskLayer: View {
 }
 
 /// The pill at the bottom (model.toast, the PWA's Toasts): a tick when something worked, Undo when there's something to
-/// bring back, an alert when something went wrong. It sits `above` the floating bar under it (the nav pill, the rest
-/// timer, a docked button), on the keyboard while it's up, and just above the highest sheet's top edge. A newer one
-/// rises into the place as the older goes up by its own height.
-struct ToastLayer: View {
-    @Environment(AppModel.self) private var model
-    let above: CGFloat
-    /// The keyboard's height (0: down).
-    let keyboard: CGFloat
-    @Environment(\.accessibilityReduceMotion) private var still
-    /// The pill drawn: the model's, a step behind when one takes another's place, so the older is marked to go up.
-    @State private var shown: Toast?
-    @State private var replaced: UUID?
-    /// Where the showing one came in from, and goes back to (the PWA's --rise).
-    @State private var rise: CGFloat = 0
-    @State private var height = Size.row
+/// bring back, an alert when something went wrong. In a window of its own over the app's, which touches pass through
+/// but for the pill, it sits `above` the floating bar under it (the nav pill, the rest timer, a docked button), on the
+/// keyboard while it's up and just above the highest sheet's top edge. A newer one rises into the place as the older
+/// goes up by its own height; pulled down past 40% of its height, or flicked, it goes.
+@MainActor final class Toasts: NSObject {
+    static let shared = Toasts()
+    private var window: Pass?
+    private weak var model: AppModel?
+    /// The pill showing, and where it came in from and goes back to (the PWA's --rise).
+    private var shown: (toast: Toast, host: UIHostingController<AnyView>, rise: CGFloat)?
+    private var keyboard: CGFloat = 0
+    private var ending: Task<Void, Never>?
+    /// The floating bar under it and the gap to it (Shell).
+    var above: CGFloat = 0 { didSet { if above != oldValue { place() } } }
+    /// Let go this fast (pt/s) downward, it goes: the PWA's 1.2 px/ms.
+    private static let flick: CGFloat = 1200
 
-    var body: some View {
-        let moving = !still && !AB.stillToast
-        let screen = keyWindow?.bounds.height ?? 0
-        let base = (keyboard > 0 ? keyboard + Space.s4 : floatingGap) + above
-        // Read only while one shows: a sheet's drag doesn't redraw an empty layer.
-        let tops = shown == nil ? [:] : model.sheetTops
-        let over = tops.values.min().map { screen - $0 + Space.s2 } ?? 0
-        let bottom = min(max(base, over), screen - statusBarHeight - Space.s2 - height)
-        ZStack {
-            if let toast = shown {
-                Pill(toast: toast, height: height)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-                    .task(id: toast.until) {
-                        try? await Task.sleep(for: .seconds(max(0, toast.until.timeIntervalSinceNow)))
-                        model.endToast(toast.id)
-                    }
-                    .id(toast.id)
-                    .transition(.rise(replaced == toast.id ? -(height + Space.s3) : rise, moving))
+    /// Touches pass through it but for the pill; it never takes the keyboard.
+    private final class Pass: UIWindow {
+        override var canBecomeKey: Bool { false }
+        override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+            let hit = super.hitTest(point, with: event)
+            return hit === self || hit === rootViewController?.view ? nil : hit
+        }
+    }
+
+    func start(_ model: AppModel) {
+        guard window == nil, let scene = UIApplication.shared.connectedScenes.first(where: { $0 is UIWindowScene }) as? UIWindowScene else { return }
+        let window = Pass(windowScene: scene)
+        window.windowLevel = .normal + 1
+        window.rootViewController = UIViewController()
+        window.isHidden = false
+        (self.window, self.model) = (window, model)
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardMoves), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        show(model.toast)
+    }
+
+    /// The model's toast changed (AppModel.toast).
+    func show(_ toast: Toast?) {
+        guard let window, let model, let root = window.rootViewController?.view else { return }
+        if let toast, let shown, shown.toast.id == toast.id {
+            self.shown?.toast = toast
+            shown.host.rootView = pill(toast)
+            return wait(toast)
+        }
+        ending?.cancel()
+        let replacing = shown != nil
+        if let going = shown {
+            let view = going.host.view!, up = -(view.bounds.height + Space.s3)
+            Moves.spring({ view.transform = .init(translationX: 0, y: toast == nil ? going.rise : up); view.alpha = 0 }) { _ in
+                view.removeFromSuperview(); going.host.removeFromParent()
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .padding(.bottom, bottom)
-        .ignoresSafeArea()
-        .motion(on: shown?.id, moving)
-        // With a sheet coming or going, on the sheet's own move; a dragged sheet it follows as it is.
-        .animation(moving ? Motion.eased(Motion.travel) : nil, value: tops.count)
-        .onChange(of: model.toast, initial: true) { _, now in
-            guard now?.id != shown?.id else { shown = now; return }
-            if now != nil { rise = shown != nil ? height + Space.s3 : model.sheetTops.isEmpty ? height + bottom : -Space.s4 }
-            if let going = shown, now != nil, moving { replaced = going.id; Task { shown = now } } else { shown = now }
+        shown = nil
+        guard let toast else { return }
+        let host = UIHostingController(rootView: pill(toast))
+        host.view.backgroundColor = .clear
+        host.view.bounds.size = host.sizeThatFits(in: CGSize(width: min(Size.toast, window.bounds.width - 2 * Space.s4), height: .greatestFiniteMagnitude))
+        host.view.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(pull)))
+        window.rootViewController?.addChild(host)
+        root.addSubview(host.view)
+        host.didMove(toParent: window.rootViewController)
+        let height = host.view.bounds.height
+        shown = (toast, host, 0)
+        let bottom = place()
+        let rise = replacing ? height + Space.s3 : model.sheetTops.isEmpty ? height + bottom : -Space.s4
+        shown?.rise = rise
+        host.view.transform = .init(translationX: 0, y: rise)
+        host.view.alpha = 0
+        Moves.spring { host.view.transform = .identity; host.view.alpha = 1 }
+        UIAccessibility.post(notification: .announcement, argument: toast.text)
+        wait(toast)
+    }
+
+    /// A sheet's top moved (AppModel.sheetTops): one coming or going, on its own move; a dragged one followed as it is.
+    func sheetsMoved(_ count: Bool) {
+        guard shown != nil else { return }
+        if count { Moves.spring(Motion.travel, { self.place() }) } else { place() }
+    }
+
+    @discardableResult private func place() -> CGFloat {
+        guard let window, let view = shown?.host.view else { return 0 }
+        let screen = window.bounds.height, height = view.bounds.height
+        let base = (keyboard > 0 ? keyboard + Space.s4 : floatingGap) + above
+        let over = model?.sheetTops.values.min().map { screen - $0 + Space.s2 } ?? 0
+        let bottom = min(max(base, over), screen - statusBarHeight - Space.s2 - height)
+        view.center = CGPoint(x: window.bounds.midX, y: screen - bottom - height / 2)
+        return bottom
+    }
+
+    private func pill(_ toast: Toast) -> AnyView { AnyView(Pill(toast: toast).environment(model)) }
+
+    /// It goes when its time is up; with VoiceOver on, an Undo waits to be reached.
+    private func wait(_ toast: Toast) {
+        ending?.cancel()
+        guard toast.undo == nil || !UIAccessibility.isVoiceOverRunning else { return }
+        ending = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(0, toast.until.timeIntervalSinceNow)))
+            if !Task.isCancelled { self?.model?.endToast(toast.id) }
+        }
+    }
+
+    @objc private func keyboardMoves(_ note: Notification) {
+        guard let window, let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        keyboard = max(0, window.bounds.height - end.minY)
+        let length = note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0
+        let curve = note.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt ?? 0
+        UIView.animate(withDuration: length, delay: 0, options: UIView.AnimationOptions(rawValue: curve << 16)) { self.place() }
+    }
+
+    @objc private func pull(_ pan: UIPanGestureRecognizer) {
+        guard let shown, let view = pan.view, view === shown.host.view else { return }
+        let down = max(0, pan.translation(in: view.superview).y)
+        switch pan.state {
+        case .changed: view.transform = .init(translationX: 0, y: down)
+        case .ended, .cancelled:
+            if down > view.bounds.height * closeShare || pan.velocity(in: view.superview).y > Self.flick { model?.endToast(shown.toast.id) }
+            else { Moves.spring { view.transform = .identity } }
+        default: break
         }
     }
 }
 
-/// One pill: pulled down past 40% of its height, or flicked, it goes; let go short, it slides back.
+/// One pill's content (Toasts moves it).
 private struct Pill: View {
     @Environment(AppModel.self) private var model
     let toast: Toast
-    let height: CGFloat
-    @State private var finger = Finger()
-    @State private var pulling = false
-    /// Let go this fast (pt/s) downward, it goes: the PWA's 1.2 px/ms.
-    private static let flick: CGFloat = 1200
 
     var body: some View {
         HStack(spacing: Space.s3) {
@@ -338,14 +407,5 @@ private struct Pill: View {
         .padding(.leading, Pad.toast).padding(.trailing, Pad.toastEnd).padding(.vertical, Space.s2)
         .frame(minHeight: Size.row)
         .raised(.float, .pill)
-        .frame(maxWidth: Size.toast)
-        .padding(.horizontal, Space.s4)
-        .follow(finger, while: pulling)
-        .gesture(DragGesture(minimumDistance: Space.s1, coordinateSpace: .global)
-            .onChanged { finger.y = max(0, $0.translation.height); if !pulling { pulling = true } }
-            .onEnded { drag in
-                finger.speed = drag.velocity.height
-                if drag.translation.height > height * closeShare || drag.velocity.height > Self.flick { model.endToast(toast.id) } else { pulling = false }
-            })
     }
 }

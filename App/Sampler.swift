@@ -195,7 +195,6 @@ enum AB {
     /// Card open, measuring only: rows without their swipe and hold (a UIKit recognizer each).
     static let noSwipe = args.contains("-ab-no-swipe")
     static let stillSheets = args.contains("-still-sheets")   // sheets and the question
-    static let stillToast = args.contains("-still-toast")
     static let stillPages = args.contains("-still-pages")     // a screen's content shifting in
     static let stillRest = args.contains("-still-rest")
     static let stillTap = args.contains("-still-tap")         // a tap's change (Motion.tap): cards, rows, arranging

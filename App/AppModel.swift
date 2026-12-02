@@ -73,7 +73,7 @@ final class AppModel {
     var confirm: Confirm?
     /// The swap picker's Today only / Always, kept while the app runs as the PWA keeps it on the workout.
     var swapToday = true
-    var toast: Toast?
+    var toast: Toast? { didSet { MainActor.assumeIsolated { Toasts.shared.show(toast) } } }
     /// A live Undo a newer pill set aside, with the seconds it had left: it comes back when that pill goes.
     @ObservationIgnored private var aside: (toast: Toast, left: Double)?
     var tab = AppTab.home { didSet { if tab != oldValue { left() } } }
@@ -82,7 +82,7 @@ final class AppModel {
     /// Sheets open, last on top.
     var sheets: [Presented] = []
     /// Each open sheet's (and the question's) top edge on the screen, for the pill to sit just above.
-    var sheetTops: [UUID: CGFloat] = [:]
+    @ObservationIgnored var sheetTops: [UUID: CGFloat] = [:] { didSet { let moved = sheetTops.count != oldValue.count; MainActor.assumeIsolated { Toasts.shared.sheetsMoved(moved) } } }
     var workoutOpen = false { didSet { if workoutOpen != oldValue { left() } } }
     /// Today, refreshed when Track comes back on a new day, so Home's date, "Done today" and the week move on.
     private(set) var day = dayKey(nowMillis())
