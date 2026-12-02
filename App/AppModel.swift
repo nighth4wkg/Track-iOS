@@ -366,11 +366,11 @@ final class AppModel {
         let had = training.active?.exercises.first { $0.id == exerciseId }?.sets ?? []
         var started = false
         update { training in
-            let body = bodyOnly(training.active?.exercises.first { $0.id == exerciseId }?.name ?? "")
+            let body = bodyOnly(training.active?.exercises.first { $0.id == exerciseId }?.name ?? ""), unit = training.settings.unit
             try training.updateActiveThrowing(exercise: exerciseId) { exercise in
                 guard let index = exercise.sets.firstIndex(where: { $0.id == typed.id }) else { return }
                 if exercise.sets[index].done { exercise.sets[index].done = false; return }
-                exercise.sets[index] = try typed.toggledDone(bodyweight: body, unit: training.settings.unit)
+                exercise.sets[index] = try typed.toggledDone(bodyweight: body, unit: unit)
                 started = true
             }
             if started { training.startRest() }
