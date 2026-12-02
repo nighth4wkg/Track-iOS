@@ -498,7 +498,7 @@ struct ArrangeList<Item: Identifiable, Content: View, End: View>: View {
             }
         }
         .sensoryFeedback(.selection, trigger: steps)
-        .onChange(of: gripping) { _, now in BackPan.holding = now; if !now { edge.stop() } }
+        .onChange(of: gripping) { _, now in Pages.holding = now; if !now { edge.stop() } }
         .background(ScrollFinder(edge: edge))
     }
 
@@ -653,7 +653,7 @@ private struct Follow: ViewModifier {
 struct SidewaysPan: UIGestureRecognizerRepresentable {
     /// A release this fast (pt/s) decides by its direction, however short.
     static let flick: CGFloat = 300
-    /// Whether a swipe right is its own (an armed row's disarms); otherwise it's the page's swipe back (BackPan).
+    /// Whether a swipe right is its own (an armed row's disarms); otherwise it's the page's swipe back (Pages).
     var right = true
     /// Where the finger is as it moves (in this view), for a drag that follows it (KnobRow).
     var onMove: ((_ x: CGFloat, _ y: CGFloat) -> Void)? = nil

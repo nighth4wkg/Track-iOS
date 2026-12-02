@@ -61,7 +61,6 @@ struct CompleteScreen: View {
                     .frame(maxWidth: Size.column)
                     .floatingBottom()
                     .floatingBar(Size.primary)
-                    .arrives(forward: true, shifts: false) // fades in with the recap, not at full strength alone
             }
             .sensoryFeedback(.success, trigger: finished.id)
         } else {

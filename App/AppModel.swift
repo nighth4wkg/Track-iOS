@@ -78,15 +78,17 @@ final class AppModel {
     @ObservationIgnored private var aside: (toast: Toast, left: Double)?
     var tab = AppTab.home { didSet { if tab != oldValue { left() } } }
     /// Pages open over the tab, last on top.
-    var pages: [Route] = [] { didSet { if pages != oldValue { left() } } }
+    var pages: [Route] = [] { didSet { if pages != oldValue { left(); MainActor.assumeIsolated { Pages.shared.follow() } } } }
     /// Sheets open, last on top.
     var sheets: [Presented] = [] { didSet { MainActor.assumeIsolated { Sheets.shared.follow() } } }
     /// Each open sheet's (and the question's) top edge on the screen, for the pill to sit just above.
     @ObservationIgnored var sheetTops: [UUID: CGFloat] = [:] { didSet { let moved = sheetTops.count != oldValue.count; MainActor.assumeIsolated { Toasts.shared.sheetsMoved(moved) } } }
-    var workoutOpen = false { didSet { if workoutOpen != oldValue { left() } } }
+    var workoutOpen = false { didSet { if workoutOpen != oldValue { left(); MainActor.assumeIsolated { Pages.shared.follow() } } } }
     /// Today, refreshed when Track comes back on a new day, so Home's date, "Done today" and the week move on.
     private(set) var day = dayKey(nowMillis())
-    var finished: Finished?
+    var finished: Finished? { didSet { MainActor.assumeIsolated { Pages.shared.follow() } } }
+    /// The bar floating at the bottom of the screen on top (rest timer, docked button): the toast sits above it.
+    var bar: CGFloat = 0
     /// The workout just finished or discarded, while its screen is taken away (AppActions.leave).
     var leaving: Session?
     /// The motion check's move on the workout screen (MotionCheck), as a tap there would make it.
@@ -99,22 +101,18 @@ final class AppModel {
         if swaps { swapAt = ProcessInfo.processInfo.systemUptime }
         if tab != next { tab = next }
         if !pages.isEmpty { pages = [] }
-        if leftPage != nil { leftPage = nil }
         if !sheets.isEmpty { sheets = [] }
     }
     /// When go() last ran: a screen shown just after was swapped to (it just shows), not come back to (it shifts in).
     @ObservationIgnored private var swapAt: TimeInterval = 0
     var swapping: Bool { ProcessInfo.processInfo.systemUptime - swapAt < Motion.fast }
-    /// A page being built as its button is held (Shell builds it hidden, where it goes); opened, it just shows.
-    var readyPage: Route?
-    /// The page just gone back from, kept hidden until the screen under it has come in: torn down in the tap's frame,
-    /// leaving a page was 20-45 ms late (build 130).
-    var leftPage: Route?
+    /// A page being built as its button is held (Pages builds it off the screen); opened, it only moves in.
+    var readyPage: Route? { didSet { MainActor.assumeIsolated { Pages.shared.readied() } } }
     /// A sheet being built as its button is held; presented (as the same kind of sheet), it just comes up.
     var readySheet: Presented? { didSet { MainActor.assumeIsolated { Sheets.shared.readied() } } }
     /// The workout Start would begin, built (hidden, never saved) as Start is held: started, the workout takes its ids,
     /// so its screen is the one already built and only shows (built in the tap, Start was 53 ms late: build 132).
-    var readyWorkout: Session?
+    var readyWorkout: Session? { didSet { MainActor.assumeIsolated { Pages.shared.readied() } } }
     func ready(workout split: Split) {
         guard training.active == nil else { return }
         var next = training
@@ -122,25 +120,12 @@ final class AppModel {
         readyWorkout = next.active
     }
     func open(_ route: Route) {
-        // The page just gone back from, opened again: a new one, a turn later (`reopened`).
-        guard !reopened(route, then: { $0.open(route) }) else { return }
         pages.append(route)
         if readyPage != nil { readyPage = nil }
-        if leftPage != nil { leftPage = nil }
     }
     func ready(_ route: Route) {
-        guard pages.last != route, !reopened(route, then: { $0.ready(route) }) else { return }
-        if leftPage != nil { leftPage = nil }
+        guard pages.last != route else { return }
         readyPage = route
-    }
-    /// The page just gone back from is opened or readied again: in its place (the same route there) it would be that
-    /// same page shown again, coming in from the left, scrolled as it was left. It's taken down first, then `then` runs
-    /// a turn later, when the place is free.
-    private func reopened(_ route: Route, then: @escaping (AppModel) -> Void) -> Bool {
-        guard leftPage == route else { return false }
-        leftPage = nil
-        DispatchQueue.main.async { [weak self] in if let self { then(self) } }
-        return true
     }
     func ready(_ view: some View, tall: Bool = false) { readySheet = Presented(view: AnyView(view), tall: tall, kind: ObjectIdentifier(type(of: view))) }
     /// What was built for a button let go without opening it.
@@ -149,12 +134,11 @@ final class AppModel {
         if readySheet != nil { readySheet = nil }
         if readyWorkout != nil { readyWorkout = nil }
     }
-    func back() {
-        guard let left = pages.popLast() else { return }
-        leftPage = left
-        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.settled) { [weak self] in
-            if self?.leftPage == left { self?.leftPage = nil }
-        }
+    func back() { if !pages.isEmpty { pages.removeLast() } }
+    /// The workout's back: Home, the workout waiting off the screen until it's continued.
+    func keepForLater() {
+        go(.home, swapping: false)
+        workoutOpen = false
     }
     /// Shows a sheet (it closes itself through closeSheet).
     func present(_ view: some View, tall: Bool = false) {

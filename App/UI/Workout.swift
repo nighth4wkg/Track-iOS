@@ -44,7 +44,7 @@ struct WorkoutScreen: View {
                         .ignoresSafeArea(.container, edges: .bottom)
                         .opacity(arranging ? 0 : 1).allowsHitTesting(!arranging).accessibilityHidden(arranging)
                     if arranging {
-                        ScrollView { content(active, expanded: expanded, current: current, previous: previous).arrives(forward: true) }
+                        ScrollView { content(active, expanded: expanded, current: current, previous: previous) }
                     }
                 }
                     .feedback(active)
@@ -57,7 +57,6 @@ struct WorkoutScreen: View {
                         Group { if focus != nil { keyboardBar(fields) } else { RestTimer().floatingBottom() } }
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dock = $0 }
                     }
-                    .swipeBack(true) { model.workoutOpen = false }
                     // The keyboard's Next reaching a closed card opens it.
                     .onChange(of: focus) { _, id in
                         guard let id, let exercise = active.exercises.first(where: { ex in ex.sets.contains { id.hasPrefix($0.id) } }), exercise.id != expanded else { return }
@@ -213,7 +212,7 @@ struct WorkoutScreen: View {
     /// ‹, the name over the time and sets (it opens the options), Finish (Done while arranging).
     private func header(_ active: Session, done: Int, planned: Int) -> some View {
         HStack(spacing: Space.s3) {
-            RoundButton(icon: .back, label: "Keep for later") { model.workoutOpen = false }
+            RoundButton(icon: .back, label: "Keep for later") { model.keepForLater() }
                 .accessibilityHint("Keeps the workout going for later").accessibilityIdentifier("keep-for-later")
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button {

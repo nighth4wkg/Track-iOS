@@ -102,10 +102,11 @@ extension AppModel {
         guard training.active == nil, let session = training.sessions.first, session.finishedAt != nil else { return }
         let after = xp(), ranksAfter = ranked()
         leave(kept, after: CompleteScreen.settles)
-        workoutOpen = false
         go(.progress)
         finished = Finished(id: session.id, xp: after.total - before.total, level: after.level, leveledUp: after.level > before.level,
                             rankUps: zip(ranksBefore, ranksAfter).filter { $1.best != nil && $1.rank > $0.rank }.map { "\($1.muscle.rawValue) → \($1.name)" })
+        // Last, so the recap takes the workout's place in one step.
+        workoutOpen = false
     }
 
     /// The workout's screen stays made, out of sight, until what replaces it has arrived: taking its cards down was

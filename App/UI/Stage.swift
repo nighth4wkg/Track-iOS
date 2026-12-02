@@ -1,32 +1,20 @@
 import SwiftUI
 import UIKit
 
-/// A screen (a tab, a page, the workout) in its own hosting controller, moved by Core Animation once it's
-/// built: it's put up out of sight at its starting place, built and drawn in that frame, and sent on its way only on
-/// the next. The move then runs in the render server, so nothing the app does meanwhile drops its frames. SwiftUI's
-/// own moves are worked out in the app frame by frame, and their first frame was the new screen's build: 20-80 ms
-/// late at 120 Hz (build 101), the stutter at the start of every page, tab and sheet.
-///
-/// Hidden (`shown` false) it's kept built but taken out of the window, so every update of the app (a set typed, a
-/// toast) skips it: hidden at opacity 0 in the app's own tree a tab cost each one ~10-20 ms (build 81). Its state stays,
-/// so showing it again is as quick as before. It gets `shown` false and settles once before it leaves the window.
+/// A tab in its own hosting controller, moved by Core Animation once it's built: put up out of sight at its starting
+/// place this frame, sent on its way the next, so the move runs in the render server (SwiftUI's own moves started with
+/// the screen's build: 20-80 ms late, build 101). Hidden (`shown` false), it's kept built and in the window, only
+/// hidden, and isn't given new versions, so a change elsewhere (a set typed, a toast) skips it.
 struct Stage<Content: View>: UIViewControllerRepresentable {
-    enum Way { case none, right, left }
+    enum Way { case none, left }
     var shown = true
-    /// How it comes in when first put up: a page from the right.
-    var first: Way = .none
     /// How it comes in when shown again: from the left (a tab chosen, a page come back to).
     var again: Way = .none
-    /// Hidden, it stays in the window, only hidden (a tab, a page): taken out and put back, a tab's first frame
-    /// was 15-42 ms of SwiftUI re-attaching the whole page (build 121-122), though nothing in it had changed.
-    var keep: () -> Bool = { false }
     @ViewBuilder let content: Content
 
     func makeUIViewController(context: Context) -> Holder {
         let holder = Holder(UIHostingController(rootView: content))
-        holder.keep = keep
-        holder.show(shown, coming: first)
-        holder.everShown = shown
+        holder.show(shown, coming: .none)
         // Built once in the window as soon as it's there and sized (a tab as the app starts, a page readied as
         // its button is held), so the first time it's shown isn't the build.
         if !shown { holder.prebuildWhenPlaced() }
@@ -39,9 +27,7 @@ struct Stage<Content: View>: UIViewControllerRepresentable {
         let start = CACurrentMediaTime(), was = holder.shown, ready = holder.built
         holder.host.rootView = content
         let given = CACurrentMediaTime()
-        // Built hidden (readied as its button was held), its first showing is still its first way in.
-        holder.show(shown, coming: holder.everShown || first == .none ? again : first)
-        if shown { holder.everShown = true }
+        holder.show(shown, coming: again)
         if shown != was {
             let ahead = shown && !ready ? ", not built ahead" : ""
             Sampler.note("stage \(shown ? "shown" : "hidden"): content \(Int((given - start) * 1000)) ms, show \(Int((CACurrentMediaTime() - given) * 1000)) ms\(ahead)")
@@ -50,10 +36,7 @@ struct Stage<Content: View>: UIViewControllerRepresentable {
 
     final class Holder: UIViewController {
         let host: UIHostingController<Content>
-        var keep: () -> Bool = { false }
         private(set) var shown = false
-        /// Shown by its screen at least once (not just built while hidden).
-        var everShown = false
         /// Put in the window and laid out at least once (shown, or built hidden ahead of it).
         private(set) var built = false
         /// Each move's number: a move waiting for its next frame doesn't start if another has come since.
@@ -96,15 +79,14 @@ struct Stage<Content: View>: UIViewControllerRepresentable {
                 host.view.frame = view.bounds
                 host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
                 view.addSubview(host.view)
-            } else if !on, host.view.superview != nil, keep() {
+            } else if !on, host.view.superview != nil {
+                // Hidden, it stays in the window, only hidden: taken out and put back, a tab's first frame was 15-42 ms
+                // of SwiftUI re-attaching the whole page (build 121-122), though nothing in it had changed.
                 // Hidden, a field in it would keep the keyboard up over what shows instead.
                 host.view.endEditing(true)
                 // Its safe area is left as it is: switched off while hidden and on as it showed, the whole screen was
                 // laid out again in the tap's frame (128: a readied Split page 0 ms -> 45, every move and tab too).
                 host.view.isHidden = true
-            } else if !on, host.view.superview != nil {
-                host.view.layoutIfNeeded() // `shown` false reaches it while it's still in the window
-                host.view.removeFromSuperview()
             }
             if on { host.view.isHidden = false; built = true }
             if on, !shown { arrive(way) }
@@ -123,7 +105,6 @@ struct Stage<Content: View>: UIViewControllerRepresentable {
             }
             UIView.performWithoutAnimation {
                 switch way {
-                case .right: moving.transform = CGAffineTransform(translationX: Space.s6, y: 0); moving.alpha = 0
                 case .left: moving.transform = CGAffineTransform(translationX: -Space.s6, y: 0); moving.alpha = 0
                 case .none: break
                 }
@@ -149,29 +130,6 @@ private final class StageView: UIView {
     }
 }
 
-/// A page or the workout over the tabs: from the right as it opens, from the left as it's come back to (not when
-/// swapped to), its floating bar (a docked button, the rest timer) passed up to the app for the toast's place.
-struct Covering<Content: View>: View {
-    @Environment(AppModel.self) private var model
-    var shown = true
-    /// Shown again, it opens anew from the right (the workout continued), not comes back from the left.
-    var anew = false
-    @ViewBuilder let content: Content
-    @State private var bar: CGFloat = 0
-
-    var body: some View {
-        let _ = Sampler.note("covering \(shown ? "shown" : "hidden") body")
-        // Kept in the window while hidden (a page under another, the workout kept for later): put back, it re-attached
-        // all of itself first (the tabs' 15-42 ms: build 126 measured keeping them better).
-        Stage(shown: shown, first: .right, again: anew ? .right : model.swapping ? .none : .left, keep: { true }) {
-            Calm(model: model, live: shown) { content.environment(\.shown, shown) }
-                .onPreferenceChange(FloatingBar.self) { bar = $0 }
-        }
-        .ignoresSafeArea()
-        .floatingBar(shown ? bar : 0)
-    }
-}
-
 /// The app's way inside a screen of its own, as Shell's: words and numbers change in place, and a change shows at once
 /// unless it says how it moves. It reads what its screen draws from, so each change passes through it on the way
 /// down, as it did through Shell; without that, a change drawn only below it (the rest's ±15s) took a part's own animation (the
@@ -193,7 +151,9 @@ struct Calm<Content: View>: View {
         if live {
             _ = (model.training, model.confirm?.id, model.bench)
         }
+        // A new day draws it anew: dates and "today" are worked out as it draws.
         return content
+            .id(model.day)
             .environment(model)
             .tint(Palette.accent)
             .contentTransition(.identity)

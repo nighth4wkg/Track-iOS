@@ -194,20 +194,10 @@ enum AB {
     static let noRows = args.contains("-ab-no-rows")
     /// Card open, measuring only: rows without their swipe and hold (a UIKit recognizer each).
     static let noSwipe = args.contains("-ab-no-swipe")
-    static let stillPages = args.contains("-still-pages")     // a screen's content shifting in
     static let stillRest = args.contains("-still-rest")
     static let stillTap = args.contains("-still-tap")         // a tap's change (Motion.tap): cards, rows, arranging
     /// The workout's list (CardList): its changes shown at once, without iOS animating the heights (what the animation costs there).
     static let stillList = args.contains("-ab-still-list")
-    /// Screens: their shift and fade start on the frame after the screen was built, not in the build's own update
-    /// (the video showed a page's move begin with a jump and a stutter while its first frame took 30-70 ms).
-    static let lateArrive = args.contains("-ab-late-arrive")
-    /// Measuring only: an empty page in place of a split, lift, past workout or Settings, and an empty sheet (the
-    /// screen's own content against what's around it).
-    static let emptyPages = args.contains("-ab-empty-pages")
-    /// Measuring only: a screen's arrival only shifts (no fade), or only fades (no shift): which one the screen
-    /// recording's stutter comes from.
-    static let shiftOnly = args.contains("-ab-shift-only")
     /// How many times as long every move of the app's own takes (iOS's own, as the keyboard's, don't change): -ab-pace
     /// 1.5 to judge a length by eye, -ab-slow (10) to see what jumps in a move.
     static let pace = number("-ab-pace") ?? (args.contains("-ab-slow") ? 10 : 1)
@@ -215,22 +205,5 @@ enum AB {
     static func number(_ name: String) -> Double? {
         guard let at = args.firstIndex(of: name), at + 1 < args.count, let value = Double(args[at + 1]), value > 0 else { return nil }
         return value
-    }
-    static let fadeOnly = args.contains("-ab-fade-only")
-    /// A screen's arrival moved as one piece: SwiftUI's shift of the content stuttered on screen while a Core Animation
-    /// shift of the same tab didn't (build 100 recordings). As a compositing group, or a geometry group.
-    static let groupArrive = args.contains("-ab-group-arrive")
-    static let geometryArrive = args.contains("-ab-geometry-arrive")
-}
-
-extension View {
-    /// .compositingGroup(), only while an AB switch measures it.
-    @ViewBuilder func compositingGroup(when on: Bool) -> some View {
-        if on { compositingGroup() } else { self }
-    }
-
-    /// .geometryGroup(), unless an AB switch measures without it.
-    @ViewBuilder func geometryGroup(when on: Bool) -> some View {
-        if on { geometryGroup() } else { self }
     }
 }

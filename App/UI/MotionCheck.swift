@@ -158,7 +158,7 @@ final class MotionCheck {
         }
         for share in Self.swipes {
             if !model.workoutOpen { model.workoutOpen = true; await Self.pause(Motion.travel + Self.tail) }
-            await step("Back swipe \(Int(share * 100))%") { if BackPan.goes(screen.width * share, 0) { model.workoutOpen = false } }
+            await step("Back swipe \(Int(share * 100))%") { if Pages.goes(screen.width * share, 0) { model.keepForLater() } }
         }
         // History, Progress, a tab and the picker.
         await step("Tab History") { model.go(.history) }

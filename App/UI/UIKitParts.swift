@@ -153,7 +153,7 @@ final class Words: UILabel {
     }
 }
 
-/// Runs once on the screen's next frame: after the update in progress has been committed (-ab-late-arrive).
+/// Runs once on the screen's next frame: after the update in progress has been committed.
 @MainActor final class NextFrame: NSObject {
     private let action: () -> Void
     private var link: CADisplayLink?
