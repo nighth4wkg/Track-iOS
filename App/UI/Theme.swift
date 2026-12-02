@@ -190,10 +190,6 @@ extension AnyTransition {
             insertion: .offset(y: Space.s2).combined(with: .opacity).animation(Motion.move.delay(Motion.fast)),
             removal: .opacity.animation(Motion.fade))
     }
-    /// A sheet or the question: up from below the screen's edge (its own height takes it there), back down as it goes.
-    static func sheet(_ on: Bool) -> AnyTransition { on ? .move(edge: .bottom).animation(Motion.move) : .identity }
-    /// The dim behind a sheet.
-    static func dim(_ on: Bool) -> AnyTransition { on ? .opacity.animation(Motion.move) : .identity }
     /// A pill (the toast, the rest timer): `y` from where it sits (past the screen's edge) and faded, back as it goes.
     static func rise(_ y: CGFloat, _ on: Bool) -> AnyTransition {
         on ? .offset(y: y).animation(Motion.move).combined(with: .opacity.animation(Motion.move)) : .identity

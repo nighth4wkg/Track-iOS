@@ -70,17 +70,17 @@ final class AppModel {
     private(set) var training: Training
     /// Why the saved copy couldn't be read, if it couldn't. The app then starts empty without overwriting it.
     private(set) var loadError: String?
-    var confirm: Confirm?
+    var confirm: Confirm? { didSet { MainActor.assumeIsolated { Sheets.shared.follow() } } }
     /// The swap picker's Today only / Always, kept while the app runs as the PWA keeps it on the workout.
     var swapToday = true
-    var toast: Toast? { didSet { MainActor.assumeIsolated { Toasts.shared.show(toast) } } }
+    var toast: Toast? { didSet { MainActor.assumeIsolated { Toasts.shared.show(toast); Sheets.shared.room = toast != nil } } }
     /// A live Undo a newer pill set aside, with the seconds it had left: it comes back when that pill goes.
     @ObservationIgnored private var aside: (toast: Toast, left: Double)?
     var tab = AppTab.home { didSet { if tab != oldValue { left() } } }
     /// Pages open over the tab, last on top.
     var pages: [Route] = [] { didSet { if pages != oldValue { left() } } }
     /// Sheets open, last on top.
-    var sheets: [Presented] = []
+    var sheets: [Presented] = [] { didSet { MainActor.assumeIsolated { Sheets.shared.follow() } } }
     /// Each open sheet's (and the question's) top edge on the screen, for the pill to sit just above.
     @ObservationIgnored var sheetTops: [UUID: CGFloat] = [:] { didSet { let moved = sheetTops.count != oldValue.count; MainActor.assumeIsolated { Toasts.shared.sheetsMoved(moved) } } }
     var workoutOpen = false { didSet { if workoutOpen != oldValue { left() } } }
@@ -111,7 +111,7 @@ final class AppModel {
     /// leaving a page was 20-45 ms late (build 130).
     var leftPage: Route?
     /// A sheet being built as its button is held; presented (as the same kind of sheet), it just comes up.
-    var readySheet: Presented?
+    var readySheet: Presented? { didSet { MainActor.assumeIsolated { Sheets.shared.readied() } } }
     /// The workout Start would begin, built (hidden, never saved) as Start is held: started, the workout takes its ids,
     /// so its screen is the one already built and only shows (built in the tap, Start was 53 ms late: build 132).
     var readyWorkout: Session?
@@ -170,7 +170,7 @@ final class AppModel {
         sheets.remove(at: index)
         sheetClosedAt = ProcessInfo.processInfo.systemUptime
     }
-    /// When a sheet last closed: a question coming up while its dim still fades out takes over that dim (AskLayer).
+    /// When a sheet last closed: a question coming up while its dim still fades out takes over that dim (Sheet.arrive).
     @ObservationIgnored private var sheetClosedAt: TimeInterval = 0
     var sheetClosing: Bool { ProcessInfo.processInfo.systemUptime - sheetClosedAt < Motion.travel }
 

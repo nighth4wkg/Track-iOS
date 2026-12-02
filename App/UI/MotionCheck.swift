@@ -202,7 +202,7 @@ final class MotionCheck {
         view.flatMap { $0 as? UIScrollView ?? scroller(of: $0.superview) }
     }
 
-    /// The top sheet pulled down this far by the test's finger, nil to let go (SheetBox).
+    /// The top sheet pulled down this far by the test's finger, nil to let go (Sheet).
     static let pulled = Notification.Name("MotionCheck.pulled")
     static func pull(_ y: CGFloat?) { NotificationCenter.default.post(name: pulled, object: y) }
     /// The choice `by` places along in the Seg with this label, as its tap (Seg).

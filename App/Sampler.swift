@@ -194,7 +194,6 @@ enum AB {
     static let noRows = args.contains("-ab-no-rows")
     /// Card open, measuring only: rows without their swipe and hold (a UIKit recognizer each).
     static let noSwipe = args.contains("-ab-no-swipe")
-    static let stillSheets = args.contains("-still-sheets")   // sheets and the question
     static let stillPages = args.contains("-still-pages")     // a screen's content shifting in
     static let stillRest = args.contains("-still-rest")
     static let stillTap = args.contains("-still-tap")         // a tap's change (Motion.tap): cards, rows, arranging
@@ -206,7 +205,6 @@ enum AB {
     /// Measuring only: an empty page in place of a split, lift, past workout or Settings, and an empty sheet (the
     /// screen's own content against what's around it).
     static let emptyPages = args.contains("-ab-empty-pages")
-    static let emptySheets = args.contains("-ab-empty-sheets")
     /// Measuring only: a screen's arrival only shifts (no fade), or only fades (no shift): which one the screen
     /// recording's stutter comes from.
     static let shiftOnly = args.contains("-ab-shift-only")
