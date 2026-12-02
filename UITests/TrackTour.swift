@@ -132,7 +132,7 @@ final class TrackTour: XCTestCase {
         tap(button("label == 'Reps, Set 3'"), "set 3 reps"); app.typeKeys("5")
         tap(button("label == 'Mark Set 3 done'"), "tick, out of range"); snap("69-out-of-range", after: 0.6)
         button("label == 'Mark Set 2 done'").swipeLeft()
-        tap(button("label == 'Delete Set 2'"), "delete set 2 while typing"); snap("70-undo-typing", after: 0.6)
+        tap(button("label == 'Delete Set 2'"), "delete set 2 while typing"); snap("70a-replace-top", after: 0.1); snap("70-undo-typing", after: 0.5)
         tap(button("label == 'Done'"), "keyboard Done")
         tap(button("label BEGINSWITH '2, Lat pulldown'"), "open Lat pulldown")
         tap(button("label == 'Mark Set 1 done'"), "tick, target taken"); snap("71-cue-hint", after: 0.6)

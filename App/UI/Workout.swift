@@ -153,9 +153,6 @@ struct WorkoutScreen: View {
                 .padding(.top, Space.s3)
                 .accessibilityLabel("Workout completion").accessibilityValue("\(done) of \(planned) sets")
         }
-        // Toasts sit under it while typing.
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { Toasts.shared.top = $0 }
-        .onDisappear { Toasts.shared.top = 0 }
         var rows = [CardList.Row(id: Self.top, value: "\(active.name) \(done) \(planned)", view: column(heading, Space.s4, Space.s4 - Space.s1), pinned: true)]
         for (index, exercise) in active.exercises.enumerated() {
             let card = card(index, exercise, active, expanded: expanded, current: current, previous: previous, unit: unit)

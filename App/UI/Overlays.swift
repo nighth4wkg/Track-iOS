@@ -403,8 +403,8 @@ struct SheetFrame<Content: View>: View {
     private var ending: Task<Void, Never>?
     /// The floating bar under it and the gap to it (Shell).
     var above: CGFloat = 0 { didSet { if above != oldValue { place() } } }
-    /// The pinned top bar's bottom edge (the workout's header), which it sits under while typing.
-    var top: CGFloat = 0
+    /// The pinned top bar (the workout's header strip, CardList), which it sits under while typing.
+    weak var header: UIView?
     /// Let go this fast (pt/s) downward, it goes: the PWA's 1.2 px/ms.
     private static let flick: CGFloat = 1200
 
@@ -439,8 +439,9 @@ struct SheetFrame<Content: View>: View {
         ending?.cancel()
         let replacing = shown != nil
         if let going = shown {
-            let view = going.host.view!, up = -(view.bounds.height + Space.s3)
-            Moves.spring({ view.transform = .init(translationX: 0, y: toast == nil ? going.rise : up); view.alpha = 0 }) { _ in
+            // Replaced, it goes the way away from the new one: up at the bottom, down at the top.
+            let view = going.host.view!, away = (keyboard > 0 ? 1 : -1) * (view.bounds.height + Space.s3)
+            Moves.spring({ view.transform = .init(translationX: 0, y: toast == nil ? going.rise : away); view.alpha = 0 }) { _ in
                 view.removeFromSuperview(); going.host.removeFromParent()
             }
         }
@@ -455,7 +456,7 @@ struct SheetFrame<Content: View>: View {
         host.didMove(toParent: window.rootViewController)
         let height = host.view.bounds.height
         shown = (toast, host, 0)
-        let rise = replacing ? height + Space.s3 : place()
+        let from = place(), rise = replacing ? (keyboard > 0 ? -1 : 1) * (height + Space.s3) : from
         shown?.rise = rise
         host.view.transform = .init(translationX: 0, y: rise)
         host.view.alpha = 0
@@ -475,6 +476,7 @@ struct SheetFrame<Content: View>: View {
         guard let window, let view = shown?.host.view else { return 0 }
         let screen = window.bounds.height, height = view.bounds.height
         if keyboard > 0 {
+            let top = header.flatMap { $0.window == nil ? nil : $0.convert($0.bounds, to: nil).maxY } ?? 0
             let y = max(top, statusBarHeight) + Space.s2
             view.center = CGPoint(x: window.bounds.midX, y: y + height / 2)
             return -(y + height)

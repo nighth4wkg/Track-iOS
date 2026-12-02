@@ -278,7 +278,7 @@ struct CardList: UIViewControllerRepresentable {
                 host.view.backgroundColor = .clear
                 host.safeAreaRegions = []
                 addChild(host)
-                if row.pinned { pinnedId = id }
+                if row.pinned { (pinnedId, Toasts.shared.header) = (id, pin) }
                 (row.pinned ? pin : scroll).addSubview(host.view)
                 host.didMove(toParent: self)
                 hosts[id] = host
