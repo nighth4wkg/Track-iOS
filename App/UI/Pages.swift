@@ -125,8 +125,12 @@ import UIKit
         context.completeTransition(true)
         left(context.viewController(forKey: .from))
         guard !Motion.still else { return Moves.travel {} } // the cross-fade
-        UIView.performWithoutAnimation { to.transform = CGAffineTransform(translationX: back ? -Space.s6 : Space.s6, y: 0); to.alpha = 0 }
-        NextFrame.run { Moves.travel { to.transform = .identity; to.alpha = 1 } }
+        // The shift is added on the layer, never the view's transform: a layout pass setting the frame meanwhile kept it.
+        let shift = CABasicAnimation(keyPath: "position.x")
+        (shift.fromValue, shift.toValue, shift.isAdditive, shift.duration) = (back ? -Space.s6 : Space.s6, 0, true, Motion.travel)
+        shift.timingFunction = CAMediaTimingFunction(controlPoints: Float(Motion.curve.start.x), Float(Motion.curve.start.y), Float(Motion.curve.end.x), Float(Motion.curve.end.y))
+        UIView.performWithoutAnimation { to.alpha = 0 }
+        NextFrame.run { to.layer.add(shift, forKey: "travel"); Moves.travel { to.alpha = 1 } }
     }
 
     /// The swipe's move, linear under the finger: the page goes right with a shadow on its edge, the screen beneath
@@ -205,21 +209,28 @@ import UIKit
     }
 }
 
-/// One screen in its hosting controller, its view given once: shown only while it's the model's top screen, so a change
-/// elsewhere (a set typed, a toast) doesn't redraw it while it's covered (Calm).
-final class Page: UIHostingController<AnyView> {
+/// One screen, its hosting controller a child (as a tab's, Stage): pushed itself, a page never redrew for its own state
+/// (Edit, a row's open: tours 114-115). Its view is given once: shown only while it's the model's top screen, so a
+/// change elsewhere (a set typed, a toast) doesn't redraw it while it's covered (Calm).
+final class Page: UIViewController {
     let screen: Pages.Screen
     /// Its floating bar's height (Pages gives the top one's to the toast).
     private(set) var bar: CGFloat = 0
+    private let host = UIHostingController(rootView: AnyView(EmptyView()))
 
     init(_ screen: Pages.Screen, _ model: AppModel) {
         self.screen = screen
-        super.init(rootView: AnyView(EmptyView()))
-        view.backgroundColor = .clear
-        rootView = AnyView(Calm(model: model, screen: screen) { Self.content(screen, model) }.onPreferenceChange(FloatingBar.self) { [weak self] bar in
+        super.init(nibName: nil, bundle: nil)
+        host.rootView = AnyView(Calm(model: model, screen: screen) { Self.content(screen, model) }.onPreferenceChange(FloatingBar.self) { [weak self] bar in
             self?.bar = bar
             if Pages.want(model).last == screen, model.bar != bar { model.bar = bar }
         })
+        host.view.backgroundColor = .clear
+        host.view.frame = view.bounds
+        host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addChild(host)
+        view.addSubview(host.view)
+        host.didMove(toParent: self)
     }
 
     required init?(coder: NSCoder) { nil }

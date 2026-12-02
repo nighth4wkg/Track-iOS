@@ -59,7 +59,7 @@ final class TrackTour: XCTestCase {
         tap(button("label == 'Workout options'"), "session options"); snap("28-session-options", after: 0.8)
         tap(button("label == 'Delete workout'"), "Delete workout"); snap("29-session-delete-ask", after: 0.8)
         tap(button("label == 'Cancel'"), "Cancel delete")
-        app.swipeUp(); app.swipeUp()
+        app.swipeUp(); app.swipeUp(); Thread.sleep(forTimeInterval: 1) // a tap while it still glides only stops it
         tap(button("label == 'Note'"), "Note")
         let note = app.textViews.firstMatch
         if note.waitForExistence(timeout: 2) { note.typeText("Felt strong") } else { missing.append("note field"); print("TOUR missing: note field") }
@@ -106,7 +106,7 @@ final class TrackTour: XCTestCase {
 
         tap(button("label == 'Home'"), "Home")
         tap(button("label == 'Start workout'"), "Start Upper")
-        tap(button("label BEGINSWITH 'Last time'"), "why target"); snap("57-why-target", after: 0.8); dismissSheet()
+        tap(button("label BEGINSWITH 'Why this target'"), "why target"); snap("57-why-target", after: 0.8); dismissSheet()
         tap(button("label ENDSWITH ' options' AND NOT (label CONTAINS 'workout')"), "exercise options")
         tap(button("label BEGINSWITH 'Swap exercise'"), "Swap exercise"); snap("58-swap-picker", after: 1)
         tap(button("label == 'Use Barbell bench press'"), "Use Barbell bench press"); snap("59-swap-undo", after: 0.6)
