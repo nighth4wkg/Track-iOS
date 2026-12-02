@@ -85,8 +85,8 @@ struct ProgressScreen: View {
         return HStack(spacing: Space.s3) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(lift.name).type(.t16).foregroundStyle(Palette.text).multilineTextAlignment(.leading)
-                Text("\(when.prefix(1).uppercased() + when.dropFirst() + gained)\(best ? dot : "")\(Text(best ? "New best" : "").foregroundStyle(Palette.accent))")
-                    .type(.t12).monospacedDigit().foregroundStyle(Palette.muted)
+                Text("\(when + gained)\(best ? dot : "")\(Text(best ? "New best" : "").foregroundStyle(Palette.accent))")
+                    .type(.t14).monospacedDigit().foregroundStyle(Palette.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(lift.kg > 0 ? "\(weight(lift.kg, unit)) \(unit.rawValue)" : "Bodyweight").type(.t14).monospacedDigit().foregroundStyle(Palette.text)

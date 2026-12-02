@@ -181,7 +181,7 @@ struct MonthRecapScreen: View {
                 sets[key] = (exercise.name, (sets[key]?.sets ?? 0) + count)
             }
         }
-        return order.enumerated().map { (offset: $0.offset, item: sets[$0.element]!) }
-            .sorted { $0.item.sets == $1.item.sets ? $0.offset < $1.offset : $0.item.sets > $1.item.sets }.map(\.item)
+        let items = order.compactMap { sets[$0] }
+        return items.indices.sorted { (a: Int, b: Int) -> Bool in items[a].sets == items[b].sets ? a < b : items[a].sets > items[b].sets }.map { items[$0] }
     }
 }

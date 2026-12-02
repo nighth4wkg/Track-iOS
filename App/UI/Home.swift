@@ -117,9 +117,8 @@ private struct UpNextCard: View {
     var body: some View {
         VStack(spacing: Space.s4) {
             HStack(spacing: Space.s4) {
-                VStack(spacing: Space.s1) {
+                if training.active != nil || next != nil {
                     WeekRing(done: model.weekDays(training.sessions, now), goal: training.settings.weeklyGoal)
-                    Text("This week").type(.t12).foregroundStyle(Palette.muted).accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     if let active = training.active {
@@ -131,14 +130,12 @@ private struct UpNextCard: View {
                         Text("\(active.exercises.doneCount) of \(count(active.exercises.plannedCount, "set")) done")
                             .type(.t14).monospacedDigit().foregroundStyle(Palette.muted)
                     } else if let next {
-                        Badge(text: "Up next").padding(.bottom, Space.s1)
+                        Text("Up next").type(.t14).foregroundStyle(Palette.muted)
                         Text(next.split.name).type(.t20)
                         Text(next.split.summary).type(.t14).foregroundStyle(Palette.muted)
-                        Text(next.lastDone.map { "Last done " + ago($0, now: now) } ?? "Not done yet").type(.t14).foregroundStyle(Palette.muted)
+                        Text(next.lastDone.map { ago($0, now: now) } ?? "Not done yet").type(.t14).foregroundStyle(Palette.muted)
                     } else {
-                        Badge(text: "Get started").padding(.bottom, Space.s1)
-                        Text("First split").type(.t20)
-                        Text("A workout to repeat.").type(.t14).foregroundStyle(Palette.muted)
+                        Text("No splits yet").type(.t20)
                     }
                 }
                 .foregroundStyle(Palette.text)
@@ -208,7 +205,7 @@ private struct WeekRing: View {
                     Text("/\(goal)").type(.t14).foregroundStyle(Palette.muted)
                 }
                 .monospacedDigit()
-                Text(goal == 1 ? "day" : "days").type(.t12).foregroundStyle(Palette.muted)
+                Text("this week").type(.t12).foregroundStyle(Palette.muted)
             }
         }
     }

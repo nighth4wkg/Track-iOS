@@ -649,7 +649,7 @@ func clock(_ seconds: Int) -> String { String(format: "%d:%02d", seconds / 60, s
 func ago(_ time: Int, now: Int = nowMillis()) -> String {
     let day = { (t: Int) in Calendars.local.startOfDay(for: Date(timeIntervalSince1970: Double(t) / 1000)) }
     let days = Calendars.local.dateComponents([.day], from: day(time), to: day(now)).day ?? 0
-    return days < 1 ? "today" : days == 1 ? "yesterday" : "\(days) days ago"
+    return days < 1 ? "Today" : days == 1 ? "Yesterday" : "\(days) days ago"
 }
 
 extension FormatStyle where Self == Date.FormatStyle {
