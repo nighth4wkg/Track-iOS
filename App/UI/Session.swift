@@ -21,26 +21,26 @@ struct SessionScreen: View {
             let rir = sets.isEmpty ? 0 : Double(sets.reduce(0) { $0 + ($1.rir ?? 0) }) / Double(sets.count)
             let day = Date(timeIntervalSince1970: Double(current.finishedAt ?? current.startedAt) / 1000)
             DeepPage {
-                TitleBar(title: current.name, subtitle: day.formatted(.gregorian.weekday(.wide).month(.abbreviated).day()) + dot + "\(current.minutes) min")
-                HStack(spacing: Space.s3) {
+                TitleBar(title: current.name, subtitle: day.formatted(.gregorian.weekday(.wide).month(.abbreviated).day())) {
+                    RoundButton(icon: .more, label: "Workout options") { model.present(SessionOptions(session: current)) }
+                }
+                Cells(columns: 2, spacing: Space.s3, rowSpacing: Space.s3) {
+                    StatTile(label: "Duration", value: "\(current.minutes)", unit: "min")
                     StatTile(label: "Volume", value: weight(current.volume, unit), unit: unit.rawValue)
                     StatTile(label: "Sets", value: "\(current.loggedCount)")
                     StatTile(label: "Avg RIR", value: rir.formatted(.number.precision(.fractionLength(1))))
                 }
-                .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, Space.s4)
                 Text("Exercises").type(.t20).foregroundStyle(Palette.text).padding(.top, Space.s6).accessibilityAddTraits(.isHeader)
                 VStack(spacing: Space.s3) {
                     ForEach(current.exercises) { exercise in card(exercise, unit: unit) }
                 }
-                .padding(.top, Space.s2)
+                .padding(.top, Space.s3)
                 noteCard(current).padding(.top, Space.s6)
-                Button("Delete workout") { model.deleteWorkout(current) }.buttonStyle(SecondaryStyle(danger: true))
-                    .padding(.top, Space.s6)
-                // Room for the dock, so Delete scrolls clear of it.
+                // Room for the dock, so the note scrolls clear of it.
                 if !typing { Color.clear.frame(height: Size.primary + floatingGap - homeIndicator) }
             }
-            // Docked as a split's Start is, and away from Delete (side by side, a slip deleted the workout).
+            // Docked as a split's Start is.
             .overlay(alignment: .bottom) {
                 if !typing {
                     Button { repeatWorkout(current) } label: { Label { Text("Repeat workout") } icon: { Icon.play.image(IconSize.small) } }
@@ -106,7 +106,7 @@ struct SessionScreen: View {
                 HStack(spacing: Space.s3) {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(exercise.name).type(.t16).foregroundStyle(Palette.text).multilineTextAlignment(.leading)
-                        Text(count(exercise.setCount, "set")).type(.t14).foregroundStyle(Palette.muted)
+                        Text(count(exercise.setCount, "set") + (exercise.sets.filter(\.isValid).top.map { dot + setText($0, unit) } ?? "")).type(.t14).foregroundStyle(Palette.muted)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     (open ? Icon.up : Icon.down).image(IconSize.medium).foregroundStyle(Palette.muted)
@@ -152,5 +152,22 @@ struct SessionScreen: View {
             training.sessions[index].notes = notes
         }
         model.show("Session note saved")
+    }
+}
+
+/// A past workout's options (the PWA's sheet): Delete workout, apart on its card.
+struct SessionOptions: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.closeSheet) private var close
+    let session: Session
+
+    var body: some View {
+        SheetFrame(title: session.name) {
+            RowCard {
+                Button { close(); model.deleteWorkout(session) } label: { Row(title: "Delete workout", tint: Palette.danger) { Icon.trash.image(IconSize.small).foregroundStyle(Palette.muted) } }
+                    .buttonStyle(RowStyle())
+            }
+            .padding(.top, Space.s3)
+        }
     }
 }

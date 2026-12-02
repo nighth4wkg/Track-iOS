@@ -157,7 +157,7 @@ extension AppModel {
 
     /// Deletes a finished workout, after asking, with Undo.
     func deleteWorkout(_ session: Session) {
-        confirm = Confirm(title: "Delete this workout?", message: "Its sets and XP go too. You can undo.",
+        confirm = Confirm(title: "Delete this workout?", message: "Its XP goes too.",
                           label: "Delete workout", destructive: true) { [weak self] in
             guard let self, let index = training.sessions.firstIndex(where: { $0.id == session.id }) else { return }
             pages.removeAll { $0 == .session(session.id) }
