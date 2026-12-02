@@ -142,7 +142,7 @@ final class TrackTour: XCTestCase {
         app.typeText("Pull-up")
         tap(button("label == 'Add Pull-up'"), "Add Pull-up"); dismissSheet()
         tap(button("label CONTAINS ', Pull-up, '"), "open Pull-up")
-        tap(button("label == 'Mark Set 1 done'"), "tick, bodyweight"); snap("72-cue-bodyweight", after: 0.6)
+        tap(button("label == 'Mark Set 1 done'"), "tick, bodyweight"); snap("72-cue-bodyweight", after: 0.6); app.typeKeys("5000"); tap(button("label == 'Mark Set 1 done'"), "tick, scrolled out of range"); snap("72b-top-scrolled", after: 0.6)
         tap(button("label == 'Done'"), "keyboard Done")
         tap(button("label == 'Pull-up options'"), "Pull-up options")
         tap(button("label BEGINSWITH 'Remove last set'"), "Remove last set"); snap("73-toast-over-sheet", after: 0.6); dismissSheet()
