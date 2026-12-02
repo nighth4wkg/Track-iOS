@@ -19,12 +19,15 @@ struct ProgressScreen: View {
         let now = nowMillis()
         let lifts = model.derived("lifts", of: training.sessions) { $0.trainedLifts }
         TabPage {
-            TabHead(title: "Progress") {
+            TabHead(title: "Progress") {}
+            VStack(spacing: Space.s3) {
                 Seg(label: "Period", options: Period.allCases.map { (value: $0, text: $0.name) }, value: $period, short: true)
+                Seg(label: "Measure", options: Tally.allCases.map { (value: $0, text: $0.rawValue) }, value: $tally)
             }
-            Seg(label: "Measure", options: Tally.allCases.map { (value: $0, text: $0.rawValue) }, value: $tally).padding(.top, Space.s4)
+            .padding(.top, Space.s4)
             chart(training, now: now).padding(.top, Space.s3)
-            HStack(spacing: Space.s3) {
+            Cells(columns: 2, spacing: Space.s3, rowSpacing: Space.s3) {
+                StatTile(label: "Workouts", value: "\(training.sessions.count)")
                 StatTile(label: "Streak", value: "\(model.derived("streak", of: training.sessions, at: dayKey(now)) { $0.weeklyStreak(at: now) })", unit: "wk")
                 let level = model.derived("xp", of: training.sessions) { Experience.progress(of: $0) }.level
                 Button { model.present(XpHelp()) } label: { StatTile(label: "Level", value: "\(level)") }
@@ -168,12 +171,9 @@ extension Period {
 struct XpHelp: View {
     @Environment(AppModel.self) private var model
     private static let rules = [
-        ("First set of the day", "+\(Experience.dailyStart) XP", "Starts each training day."),
-        ("Each extra set", "+\(Experience.perSet) XP", "Up to \(Experience.dailyCap) XP a day. L + R is one set."),
-        ("Achievements", "Bonus XP", "Paid once, on top of the daily limit."),
-        ("Levels", "\(Experience.requirement(for: 1))–\(Experience.maxRequirement) XP",
-         "+\(Experience.requirement(for: 2) - Experience.requirement(for: 1)) XP per level."),
-        ("Rest days", "No loss", "Resting never costs XP."),
+        ("First set of the day", "+\(Experience.dailyStart) XP"), ("Each extra set", "+\(Experience.perSet) XP"),
+        ("Daily limit", "\(Experience.dailyCap) XP"), ("Achievements", "Bonus XP"),
+        ("Each level needs", "\(Experience.requirement(for: 1))–\(Experience.maxRequirement) XP"), ("Rest days", "No loss"),
     ]
 
     var body: some View {
@@ -191,78 +191,43 @@ struct XpHelp: View {
             .raised()
             .padding(.top, Space.s3)
             RowCard {
-                ForEach(Self.rules, id: \.0) { rule in row(rule.0, rule.1, rule.2) }
+                ForEach(Self.rules, id: \.0) { Row(title: $0.0, value: $0.1, color: Palette.accent) }
                 if let (session, training) = latest {
-                    let bonus = (session.questAwards ?? []).reduce(0) { $0 + $1.xp }
-                    row("Latest workout", "+\(training + bonus) XP", "\(training) training + \(bonus) achievements")
+                    Row(title: "Latest workout", value: "+\(training + (session.questAwards ?? []).reduce(0) { $0 + $1.xp }) XP", color: Palette.accent)
                 }
             }
             .padding(.top, Space.s3)
         }
     }
-
-    private func row(_ rule: String, _ value: String, _ detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: Space.s3) {
-                Text(rule).type(.t16).foregroundStyle(Palette.text).frame(maxWidth: .infinity, alignment: .leading)
-                Text(value).type(.t14).monospacedDigit().foregroundStyle(Palette.accent)
-            }
-            Text(detail).type(.t14).foregroundStyle(Palette.muted)
-        }
-        .padding(.horizontal, Space.s4).padding(.vertical, Space.s3)
-        .frame(maxWidth: .infinity, minHeight: Size.row, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
 }
 
-/// Every achievement (the PWA's): how many are done, then each with a tile (✓ once done), what it asks, its XP and
-/// difficulty, and the workout that earned it.
+/// Every achievement (the PWA's): how many are done, then each on its own card with what it asks and its XP (green,
+/// with a plus, once earned).
 struct QuestList: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.closeSheet) private var close
 
     var body: some View {
         let _ = Sampler.note("badges body")
-        let sessions = model.training.sessions
         let awards = model.derived("awards") { $0.questAwards }
         SheetFrame(title: "Achievements") {
-            Text("\(awards.count) of \(Quest.all.count) completed. Achievement XP is paid once, outside the \(Experience.dailyCap) XP daily training limit.")
-                .type(.t14).foregroundStyle(Palette.muted).padding(.top, Space.s2)
+            Text("\(awards.count) of \(Quest.all.count) completed").type(.t14).foregroundStyle(Palette.muted).padding(.top, Space.s2)
             // Only the rows on screen are built (all 24 cost the sheet's first frames ~45 ms: build 124).
-            LazyVStack(spacing: 0) {
-                ForEach(Array(Quest.all.enumerated()), id: \.element.id) { index, quest in
-                    row(quest, awards[quest.id], sessions)
-                        .overlay(alignment: .top) { if index > 0 { Palette.line.frame(height: Size.hairline) } }
-                }
-            }
-            .clipShape(Corner.card.shape)
-            .raised()
-            .padding(.top, Space.s4)
-        }
-    }
-
-    private func row(_ quest: Quest, _ award: (sessionId: String, earnedAt: Int)?, _ sessions: [Session]) -> some View {
-        HStack(alignment: .top, spacing: Space.s3) {
-            Image(systemName: (award == nil ? Icon.badge : Icon.check).rawValue).font(.system(size: IconSize.medium, weight: .bold))
-                .foregroundStyle(award == nil ? Palette.muted : Palette.onGreen)
-                .frame(width: Size.tile, height: Size.tile)
-                .raised(award == nil ? .control : .green, .inner)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(quest.title).type(.t16).foregroundStyle(Palette.text)
-                Text(quest.description).type(.t14).foregroundStyle(Palette.muted)
-                Text("\(Text("\(award == nil ? "" : "+")\(quest.xp) XP").foregroundStyle(award == nil ? Palette.muted : Palette.accent))\(dot)\(quest.difficulty)")
-                    .type(.t12).foregroundStyle(Palette.muted)
-                if let award, sessions.contains(where: { $0.id == award.sessionId }) {
-                    Button { close(); model.open(.session(award.sessionId)) } label: {
-                        HStack(spacing: Space.s1) { Text("View the workout"); Icon.next.image(IconSize.small) }
-                            .type(.t14).foregroundStyle(Palette.accent)
-                            .frame(minHeight: Size.control).contentShape(Rectangle())
+            LazyVStack(spacing: Space.s3) {
+                ForEach(Quest.all, id: \.id) { quest in
+                    let earned = awards[quest.id] != nil
+                    HStack(spacing: Space.s3) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(quest.title).type(.t16).foregroundStyle(Palette.text)
+                            Text(quest.description).type(.t14).foregroundStyle(Palette.muted)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        RowValue(text: "\(earned ? "+" : "")\(quest.xp) XP", color: earned ? Palette.accent : Palette.muted)
                     }
-                    .buttonStyle(CardStyle())
+                    .pad().frame(minHeight: Size.row).raised()
+                    .accessibilityElement(children: .combine)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, Space.s3)
         }
-        .padding(.horizontal, Space.s4).padding(.vertical, Space.s3)
     }
 }

@@ -339,7 +339,7 @@ struct MotionList: View {
     @AppStorage(Motion.speedKey) private var motion = Motion.defaultSpeed
 
     var body: some View {
-        SheetFrame(title: "Motion", subtitle: "How fast Track moves") {
+        SheetFrame(title: "Motion") {
             RowCard {
                 ForEach(Motion.speeds.indices, id: \.self) { at in
                     let speed = Motion.speeds[at]
