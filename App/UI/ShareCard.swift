@@ -228,7 +228,7 @@ struct ShareSheet<More: View>: View {
         SheetFrame(title: title, subtitle: subtitle, pinned: AnyView(
             Seg(label: "Shape", options: [(value: ShareShape.story, text: "Story"), (value: .square, text: "Square")], value: $shape).padding(.top, Space.s3))) {
             Group {
-                if let image { Image(uiImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: Radius.card)) }
+                if let image { Image(uiImage: image).resizable().scaledToFit().clipShape(Corner.card.shape) }
             }
             .frame(maxWidth: .infinity)
             .padding(.top, Space.s3)

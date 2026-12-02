@@ -44,7 +44,7 @@ struct Tabs: View {
         ZStack {
             ForEach(AppTab.allCases, id: \.self) { tab in
                 let shown = model.tab == tab
-                Stage(shown: shown, again: model.swapping ? .none : .left) {
+                Stage(shown: shown) {
                     TabData(shown: shown && uncovered, live: model.training) { screen(tab) }
                         .environment(\.shown, shown && uncovered)
                         .environment(model)

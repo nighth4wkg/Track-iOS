@@ -121,7 +121,7 @@ import UIKit
         context.containerView.addSubview(to)
         context.completeTransition(true)
         left(context.viewController(forKey: .from))
-        guard !Motion.still else { return }
+        guard !Motion.still else { return Moves.travel {} } // the cross-fade
         UIView.performWithoutAnimation { to.transform = CGAffineTransform(translationX: back ? -Space.s6 : Space.s6, y: 0); to.alpha = 0 }
         NextFrame.run { Moves.travel { to.transform = .identity; to.alpha = 1 } }
     }

@@ -403,20 +403,21 @@ enum Moves {
     }
 
     /// A screen fading in or out (a tab, a page, the workout, a sheet): Motion.travel.
-    @MainActor static func travel(_ change: @escaping () -> Void) { move(Motion.travel, change) }
+    @MainActor static func travel(_ change: @escaping () -> Void) { spring(Motion.travel, change) }
 
     /// Something going `distance` points (a card, the page), at the app's pace (Motion.length): how long it takes.
     @discardableResult @MainActor static func travel(over distance: CGFloat, _ change: @escaping () -> Void) -> Double {
         let length = Motion.length(distance)
-        move(length, change)
+        spring(length, change)
         return length
     }
 
-    @MainActor private static func move(_ length: Double, _ change: @escaping () -> Void) { spring(length, change) }
-
     @MainActor static func spring(_ length: Double, _ change: @escaping () -> Void, completion: ((Bool) -> Void)? = nil) {
-        // Reduce Motion, here for every move: a caller without its own check moved (a card resized by typing).
-        if Motion.still { UIView.performWithoutAnimation(change); completion?(true); return }
+        // Reduce Motion, here for every move: the screen cross-fades to where it ends (Neon D).
+        if Motion.still, let window = keyWindow {
+            return UIView.transition(with: window, duration: Motion.fast, options: [.transitionCrossDissolve, .allowUserInteraction],
+                                     animations: { UIView.performWithoutAnimation(change) }, completion: completion)
+        }
         Refresh.hold(length)
         let move = UIViewPropertyAnimator(duration: length, timingParameters: UICubicTimingParameters(controlPoint1: Motion.curve.start, controlPoint2: Motion.curve.end))
         move.addAnimations(change)

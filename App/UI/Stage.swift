@@ -1,20 +1,15 @@
 import SwiftUI
 import UIKit
 
-/// A tab in its own hosting controller, moved by Core Animation once it's built: put up out of sight at its starting
-/// place this frame, sent on its way the next, so the move runs in the render server (SwiftUI's own moves started with
-/// the screen's build: 20-80 ms late, build 101). Hidden (`shown` false), it's kept built and in the window, only
-/// hidden, and isn't given new versions, so a change elsewhere (a set typed, a toast) skips it.
+/// A tab in its own hosting controller. Hidden (`shown` false), it's kept built and in the window, only hidden, and
+/// isn't given new versions, so a change elsewhere (a set typed, a toast) skips it.
 struct Stage<Content: View>: UIViewControllerRepresentable {
-    enum Way { case none, left }
     var shown = true
-    /// How it comes in when shown again: from the left (a tab chosen, a page come back to).
-    var again: Way = .none
     @ViewBuilder let content: Content
 
     func makeUIViewController(context: Context) -> Holder {
         let holder = Holder(UIHostingController(rootView: content))
-        holder.show(shown, coming: .none)
+        holder.show(shown)
         // Built once in the window as soon as it's there and sized (a tab as the app starts, a page readied as
         // its button is held), so the first time it's shown isn't the build.
         if !shown { holder.prebuildWhenPlaced() }
@@ -27,7 +22,7 @@ struct Stage<Content: View>: UIViewControllerRepresentable {
         let start = CACurrentMediaTime(), was = holder.shown, ready = holder.built
         holder.host.rootView = content
         let given = CACurrentMediaTime()
-        holder.show(shown, coming: again)
+        holder.show(shown)
         if shown != was {
             let ahead = shown && !ready ? ", not built ahead" : ""
             Sampler.note("stage \(shown ? "shown" : "hidden"): content \(Int((given - start) * 1000)) ms, show \(Int((CACurrentMediaTime() - given) * 1000)) ms\(ahead)")
@@ -39,8 +34,6 @@ struct Stage<Content: View>: UIViewControllerRepresentable {
         private(set) var shown = false
         /// Put in the window and laid out at least once (shown, or built hidden ahead of it).
         private(set) var built = false
-        /// Each move's number: a move waiting for its next frame doesn't start if another has come since.
-        private var moves = 0
 
         init(_ host: UIHostingController<Content>) {
             self.host = host
@@ -68,12 +61,12 @@ struct Stage<Content: View>: UIViewControllerRepresentable {
 
         private func prebuild() {
             guard !shown, host.view.superview == nil, view.window != nil else { return }
-            show(true, coming: .none)
+            show(true)
             host.view.layoutIfNeeded()
-            show(false, coming: .none)
+            show(false)
         }
 
-        func show(_ on: Bool, coming way: Way) {
+        func show(_ on: Bool) {
             loadViewIfNeeded()
             if on, host.view.superview == nil {
                 host.view.frame = view.bounds
@@ -89,30 +82,9 @@ struct Stage<Content: View>: UIViewControllerRepresentable {
                 host.view.isHidden = true
             }
             if on { host.view.isHidden = false; built = true }
-            if on, !shown { arrive(way) }
             // An empty holder over the shown screen mustn't take its touches.
             view.isUserInteractionEnabled = on
             shown = on
-        }
-
-        /// Out of sight where it starts this frame (the frame it's built in), on its way from the next.
-        private func arrive(_ way: Way) {
-            moves += 1
-            let move = moves, moving = host.view!
-            guard way != .none, !Motion.still else {
-                UIView.performWithoutAnimation { moving.transform = .identity; moving.alpha = 1 }
-                return
-            }
-            UIView.performWithoutAnimation {
-                switch way {
-                case .left: moving.transform = CGAffineTransform(translationX: -Space.s6, y: 0); moving.alpha = 0
-                case .none: break
-                }
-            }
-            NextFrame.run { [weak self] in
-                guard let self, moves == move, shown else { return }
-                Moves.travel { moving.transform = .identity; moving.alpha = 1 }
-            }
         }
     }
 }
