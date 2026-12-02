@@ -87,12 +87,13 @@ struct CompleteScreen: View {
             Ring(value: fraction, size: Rings.level.size, stroke: Rings.level.stroke, label: "Level \(level.level)") {
                 VStack(spacing: 0) {
                     Text("Level").type(.t12).foregroundStyle(Palette.muted)
-                    Text("\(level.level)").type(.t28).monospacedDigit().foregroundStyle(Palette.text)
+                    Roll(value: level.level, from: finished.leveledUp ? level.level - 1 : level.level, style: .t28, color: Palette.text)
                 }
             }
             VStack(alignment: .leading, spacing: 0) {
                 // The PWA's wrapping row: on a narrow phone "Level up" drops under the XP rather than cutting it short.
-                let xp = Text("+\(finished.xp) XP").type(.t28).monospacedDigit().foregroundStyle(Palette.accent).fixedSize()
+                let xp = HStack(spacing: 0) { Text("+"); Roll(value: finished.xp, from: 0, style: .t28, color: Palette.accent); Text(" XP") }
+                    .type(.t28).monospacedDigit().foregroundStyle(Palette.accent).fixedSize()
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: Space.s2) { xp; if finished.leveledUp { Badge(text: "Level up").popsOnShow(after: Self.badgeDelay) } }
                     VStack(alignment: .leading, spacing: Space.s1) { xp; if finished.leveledUp { Badge(text: "Level up").popsOnShow(after: Self.badgeDelay) } }

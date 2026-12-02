@@ -74,7 +74,7 @@ final class TrackTour: XCTestCase {
         tap(button("label BEGINSWITH 'Chest'"), "Chest"); snap("38-rank-open", after: 0.6)
         tap(button("label BEGINSWITH 'Bodyweight '"), "Bodyweight"); snap("39-bodyweight", after: 0.8); dismissSheet()
         tap(button("label ENDSWITH 'choose where it counts'"), "counts for"); snap("40-counts-for", after: 0.8); dismissSheet()
-        tap(button("label == 'Share rank'"), "Share rank"); snap("41-share", after: 1); dismissSheet()
+        tap(button("label == 'Share your rank'"), "Share rank"); snap("41-share", after: 1); dismissSheet()
 
         tap(button("label == 'Home'"), "Home")
         tap(button("label == 'Settings'"), "Settings"); snap("42-settings", after: 0.8)
@@ -93,7 +93,7 @@ final class TrackTour: XCTestCase {
 
         tap(button("label == 'History'"), "History")
         tap(button("label == 'Previous month'"), "Previous month"); snap("53-history-month", after: 0.6)
-        tap(button("label ENDSWITH ' recap'"), "month recap"); snap("54-recap", after: 1)
+        tap(button("label CONTAINS ' recap'"), "month recap"); snap("54-recap", after: 1)
         app.swipeUp(); snap("55-recap-scrolled"); app.swipeDown()
         tap(button("label == 'Share recap'"), "Share recap"); snap("56-recap-share", after: 1); dismissSheet()
         tap(button("label == 'Back'"), "recap back")

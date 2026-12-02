@@ -100,6 +100,7 @@ struct Shell: View {
         case .lift(let name): LiftScreen(name: name)
         case .session(let id): SessionScreen(sessionId: id)
         case .settings: SettingsScreen()
+        case .recap(let year, let month): MonthRecapScreen(year: year, month: month)
         }
     }
 }

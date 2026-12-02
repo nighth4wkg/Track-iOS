@@ -121,7 +121,7 @@ extension AppModel {
     }
 
     func discard() {
-        confirm = Confirm(title: "Discard this workout?", message: "Its sets won’t be saved. Your split stays.", label: "Discard workout", destructive: true) { [weak self] in
+        confirm = Confirm(title: "Discard this workout?", message: "Logged sets won’t be saved.", label: "Discard workout", destructive: true) { [weak self] in
             guard let self, let kept = training.active else { return }
             update { $0.discard() }
             leave(kept)

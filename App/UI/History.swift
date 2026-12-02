@@ -36,11 +36,28 @@ struct HistoryScreen: View {
             if query.trimmingCharacters(in: .whitespaces).isEmpty {
                 HistoryCalendar(month: $month, from: $from, to: $to, trained: model.derived("trained days", of: training.sessions) { HistoryCalendar.trainedDays($0) })
                     .padding(.top, Space.s3)
+                recapCard(training.sessions)
             }
             list(results, filtering: filtering, unit: training.settings.unit).padding(.top, Space.s6)
         }
         .sensoryFeedback(.selection, trigger: from + to)
         .onChange(of: query + from + to) { shown = Self.page }
+    }
+
+    /// The month shown, once it has ended: "{Month} recap", its workouts and new bests; tap for the recap.
+    @ViewBuilder private func recapCard(_ sessions: [Session]) -> some View {
+        let parts = Calendars.local.dateComponents([.year, .month], from: month)
+        if let year = parts.year, let number = parts.month,
+           let recap = model.derived("month recap", of: sessions, at: [year, number]) { $0.monthRecap(year: year, month: number) } {
+            Button { model.open(.recap(year: year, month: number)) } label: {
+                titled("\(month.formatted(.dateTime.month(.wide))) recap", count(recap.workouts, "workout") + dot + count(recap.bests.count, "new best")) {
+                    Icon.next.image(IconSize.medium).foregroundStyle(Palette.muted)
+                }
+            }
+            .buttonStyle(RowStyle())
+            .raised()
+            .padding(.top, Space.s3)
+        }
     }
 
     private func list(_ results: [Session], filtering: Bool, unit: TrackCore.Settings.Unit) -> some View {

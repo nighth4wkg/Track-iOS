@@ -439,3 +439,95 @@ enum Moves {
         layer.add(group, forKey: "pop")
     }
 }
+
+/// A number that rolls its digits to a new value instead of jumping (the PWA's Roll): each digit a column of 0-9
+/// behind a one-line window, and only the column moves. Digits are keyed from the right, so 9 to 10 rolls the last
+/// one and the new one appears. With `from`, it starts there and rolls up once it's on screen (the XP on Complete).
+struct Roll: UIViewRepresentable {
+    let value: Int
+    var from: Int?
+    let style: TextStyle
+    var color = Palette.muted
+
+    func makeUIView(context: Context) -> RollView { RollView(style: style, color: UIColor(color), shown: String(from ?? value), then: from == nil ? nil : String(value)) }
+    func updateUIView(_ view: RollView, context: Context) { view.show(String(value)) }
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: RollView, context: Context) -> CGSize? { uiView.intrinsicContentSize }
+}
+
+final class RollView: UIView {
+    private let font: UIFont
+    private let line: CGFloat
+    private let color: UIColor
+    /// Each place from the right: its window and, for a digit, the column in it.
+    private var places: [(window: UIView, column: UILabel, digit: Bool)] = []
+    private var shown: String
+    private var then: String?
+
+    init(style: TextStyle, color: UIColor, shown: String, then: String?) {
+        let metrics = UIFontMetrics.default
+        font = metrics.scaledFont(for: .monospacedDigitSystemFont(ofSize: style.size, weight: style.weight == .regular ? .regular : style.weight == .semibold ? .semibold : .bold))
+        line = metrics.scaledValue(for: style.lineHeight)
+        self.color = color
+        self.shown = shown
+        self.then = then
+        super.init(frame: .zero)
+        isAccessibilityElement = true
+        lay(shown, moving: false)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var intrinsicContentSize: CGSize { CGSize(width: places.reduce(0) { $0 + $1.window.bounds.width }, height: line) }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil, let then else { return }
+        self.then = nil
+        show(then)
+    }
+
+    func show(_ value: String) {
+        guard then == nil, value != shown else { return }
+        shown = value
+        lay(value, moving: !Motion.still)
+    }
+
+    private func lay(_ value: String, moving: Bool) {
+        accessibilityLabel = value
+        let chars = Array(value.reversed())
+        // Kept from the right while a place stays a digit (or the same mark); a new place shows at its digit at once.
+        var fresh = Set<Int>()
+        for (index, char) in chars.enumerated() where index >= places.count || places[index].digit != char.isNumber || (!char.isNumber && places[index].column.text != String(char)) {
+            if index < places.count { places[index].window.removeFromSuperview() }
+            let window = UIView(), column = UILabel()
+            window.clipsToBounds = true
+            column.font = font
+            column.textColor = color
+            column.numberOfLines = 0
+            let style = NSMutableParagraphStyle()
+            style.minimumLineHeight = line; style.maximumLineHeight = line
+            column.attributedText = NSAttributedString(string: char.isNumber ? "0123456789".map(String.init).joined(separator: "
+") : String(char), attributes: [.paragraphStyle: style])
+            column.sizeToFit()
+            window.frame.size = CGSize(width: column.bounds.width, height: line)
+            window.addSubview(column)
+            addSubview(window)
+            if index < places.count { places[index] = (window, column, char.isNumber) } else { places.append((window, column, char.isNumber)) }
+            fresh.insert(index)
+        }
+        while places.count > chars.count { places.removeLast().window.removeFromSuperview() }
+        var x: CGFloat = 0
+        for place in places.reversed() { place.window.frame.origin.x = x; x += place.window.bounds.width }
+        invalidateIntrinsicContentSize()
+        let place = { (all: Bool) in
+            for (index, char) in chars.enumerated() where self.places[index].digit && all == fresh.contains(index) {
+                self.places[index].column.frame.origin.y = -CGFloat(char.wholeNumberValue ?? 0) * self.line
+            }
+        }
+        place(true)
+        guard moving else { return place(false) }
+        let move = UIViewPropertyAnimator(duration: Motion.normal, timingParameters: UICubicTimingParameters(controlPoint1: Motion.curve.start, controlPoint2: Motion.curve.end))
+        move.addAnimations { place(false) }
+        move.startAnimation()
+    }
+}
+

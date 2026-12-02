@@ -7,7 +7,7 @@ enum AppTab: Hashable, CaseIterable { case home, history, progress, rank }
 
 /// A page opened over a tab, as the PWA's deeper routes: back returns to what was under it.
 enum Route: Hashable {
-    case split(String), lift(String), session(String), settings
+    case split(String), lift(String), session(String), settings, recap(year: Int, month: Int)
 }
 
 

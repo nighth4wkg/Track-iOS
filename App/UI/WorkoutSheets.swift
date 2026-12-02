@@ -20,7 +20,11 @@ struct WorkoutOptions: View {
                     Seg(label: "Weight unit", options: [(value: TrackCore.Settings.Unit.kg, text: "kg"), (value: .lb, text: "lb")],
                         value: Binding(get: { model.training.settings.unit }, set: { unit in model.update { $0.settings.unit = unit } }), compact: true)
                 }
-                Button { close(); model.discard() } label: { Row(title: "Discard workout", tint: Palette.danger) { EmptyView() } }
+            }
+            .padding(.top, Space.s3)
+            // Apart on its own card, as the PWA's.
+            RowCard {
+                Button { close(); model.discard() } label: { Row(title: "Discard workout", tint: Palette.danger) { Icon.trash.image(IconSize.small).foregroundStyle(Palette.muted) } }
                     .buttonStyle(RowStyle())
             }
             .padding(.top, Space.s3)

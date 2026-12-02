@@ -14,6 +14,9 @@ struct RankScreen: View {
         TabPage {
             TabHead(title: "Rank") {
                 if let bodyweight {
+                    if model.ranks(of: training.sessions, bodyweight: bodyweight, choices: training.settings.lifts ?? [:]).contains(where: { $0.best != nil }) {
+                        RoundButton(icon: .upload, label: "Share your rank") { model.present(RankShare(muscle: nil), tall: true) }
+                    }
                     let text = "\(TrainingSet.display(kg: bodyweight, unit: unit)) \(unit.rawValue)"
                     Button(text) {
                         model.present(SheetFrame(title: "Bodyweight") { BodyweightForm(closes: true, settings: model.training.settings).padding(.top, Space.s3) })
@@ -64,10 +67,7 @@ private struct OverallCard: View {
 
     var body: some View {
         let ranked = ranks.filter { $0.best != nil }
-        let top = Ranks.names.count - 1
-        let score = ranked.isEmpty ? 0 : ranked.reduce(0) { $0 + min(Double(top), Double($1.rank) + $1.progress) } / Double(ranked.count)
-        let overall = min(top, Int(score))
-        let part = overall == top ? 1 : score - Double(overall)
+        let (overall, part) = overallRank(ranks)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Space.s4) {
                 Icon.rank.image(IconSize.emblem)
@@ -123,9 +123,70 @@ private struct OverallCard: View {
     }
 }
 
+/// Overall: the average place on the ladder across muscles with a ranked lift, as the rank and the part of it reached.
+private func overallRank(_ ranks: [MuscleRank]) -> (rank: Int, part: Double) {
+    let ranked = ranks.filter { $0.best != nil }, top = Ranks.names.count - 1
+    let score = ranked.isEmpty ? 0 : ranked.reduce(0) { $0 + min(Double(top), Double($1.rank) + $1.progress) } / Double(ranked.count)
+    let overall = min(top, Int(score))
+    return (overall, overall == top ? 1 : score - Double(overall))
+}
+
+/// The picture to share, as V1's rank card: the rank in its colour with how far the next is, then the ladder and each
+/// muscle's best lift, highest first, then the muscles not ranked yet; or one muscle's best, what its next rank needs
+/// and each lift counting there with the rank it reaches alone. The bodyweight shows only when asked.
+private struct RankShare: View {
+    @Environment(AppModel.self) private var model
+    let muscle: Muscle?
+    @State private var showWeight = false
+
+    var body: some View {
+        let training = model.training, unit = training.settings.unit, choices = training.settings.lifts ?? [:]
+        let bodyweight = training.settings.bodyweight ?? 0
+        let ranks = training.sessions.muscleRanks(bodyweight: bodyweight, choices: choices)
+        let ranked = ranks.filter { $0.best != nil }.sorted { Double($0.rank) + $0.progress > Double($1.rank) + $1.progress }
+        let name = muscle?.rawValue ?? "Overall"
+        ShareSheet(title: "Share rank", subtitle: name, build: { shape in
+            let story = shape == .story
+            let foot = showWeight ? [CardBlock.foot("At \(TrainingSet.display(kg: bodyweight, unit: unit)) \(unit.rawValue) bodyweight")] : []
+            if let one = ranked.first(where: { $0.muscle == muscle }), let best = one.best {
+                let color = Palette.ranks[one.rank]
+                var stats = [(label: "Best", color: Palette.muted, value: "\(liftWeight(best.kg, best.kind, unit)) × \(best.reps)", detail: best.exercise)]
+                if let next = one.next {
+                    stats.append((label: "For \(Ranks.names[one.rank + 1])", color: Palette.ranks[one.rank + 1], value: "\(liftWeight(next.kg, best.kind, unit, target: true)) × \(next.reps)", detail: "Same lift, same reps"))
+                }
+                let lifts = training.sessions.countedNames(choices: choices).filter { $0.groups.contains(one.muscle.rawValue) }.compactMap { row in
+                    training.sessions.map { session in
+                        var alone = session
+                        alone.exercises = session.exercises.filter { LiftTable.nameKey($0.name) == row.key }
+                        return alone
+                    }
+                    .muscleRanks(bodyweight: bodyweight, choices: choices).first { $0.muscle == one.muscle && $0.best != nil }
+                }
+                .sorted { Double($0.rank) + $0.progress > Double($1.rank) + $1.progress }
+                .map { CardBlock.Row(name: $0.best!.exercise, detail: "\(liftWeight($0.best!.kg, $0.best!.kind, unit)) × \($0.best!.reps)", value: Ranks.names[$0.rank], color: Palette.ranks[$0.rank]) }
+                return (color, [CardBlock.hero(emblem: color, label: one.muscle.rawValue, word: Ranks.names[one.rank], color: color, side: !story),
+                                CardBlock.progress(one.progress, color, toGo(one.rank, one.progress)), CardBlock.stats(stats), CardBlock.rows(lifts)] + foot)
+            }
+            let (overall, part) = overallRank(ranks), color = Palette.ranks[overall]
+            let rows = ranked.map { CardBlock.Row(name: $0.muscle.rawValue, detail: "\($0.best!.exercise) \(liftWeight($0.best!.kg, $0.best!.kind, unit)) × \($0.best!.reps)", value: Ranks.names[$0.rank], color: Palette.ranks[$0.rank]) }
+                + ranks.filter { $0.best == nil }.map { CardBlock.Row(name: $0.muscle.rawValue, detail: Ranks.hint($0), value: "Unranked", color: Palette.muted) }
+            return (color, [CardBlock.hero(emblem: color, label: "Overall rank", word: Ranks.names[overall], color: color, detail: toGo(overall, part), side: !story),
+                            CardBlock.ladder(Ranks.names, Palette.ranks, rank: overall, part: part, labels: story), CardBlock.rows(rows)] + foot)
+        }) {
+            RowCard {
+                Row(title: "Bodyweight", height: Size.controlRow) {
+                    Seg(label: "Bodyweight on the picture", options: [(value: false, text: "Hide"), (value: true, text: "Show")], value: $showWeight, compact: true)
+                }
+            }
+            .padding(.top, Space.s3)
+        }
+    }
+}
+
 /// A muscle on its own card: its name and rank, a bar toward the next, how far that is (or what to log); tapped open,
 /// its best lift beside what reaches the next rank, and the exercises counting toward it. One open at a time.
 private struct MuscleRow: View {
+    @Environment(AppModel.self) private var model
     let rank: MuscleRank
     let unit: TrackCore.Settings.Unit
     let names: [CountedName]
@@ -170,6 +231,12 @@ private struct MuscleRow: View {
                         }
                     }
                     if !names.isEmpty { Chips(label: "Counts here", rows: names) }
+                    if rank.best != nil {
+                        Button { model.present(RankShare(muscle: rank.muscle), tall: true) } label: {
+                            Label { Text("Share \(rank.muscle.rawValue)") } icon: { Icon.upload.image(IconSize.small) }
+                                .type(.t14).fontWeight(.semibold).foregroundStyle(Palette.accent).frame(minHeight: Size.control)
+                        }
+                    }
                 }
                 .more()
             }

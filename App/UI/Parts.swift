@@ -28,12 +28,14 @@ struct RoundButton: View {
 /// A small label pill: green on a green wash ("Up next").
 struct Badge: View {
     let text: String
+    /// Muted on a grey wash (the PWA's .badge.plain).
+    var plain = false
 
     var body: some View {
         Text(text).type(.t12).fontWeight(.bold).monospacedDigit().lineLimit(1)
-            .foregroundStyle(Palette.accent)
+            .foregroundStyle(plain ? Palette.muted : Palette.accent)
             .padding(.horizontal, Space.s2).padding(.vertical, Pad.badge)
-            .background(Palette.greenWash, in: Capsule())
+            .background(plain ? Palette.wash : Palette.greenWash, in: Capsule())
     }
 }
 

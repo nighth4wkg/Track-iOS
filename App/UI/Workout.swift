@@ -225,9 +225,14 @@ struct WorkoutScreen: View {
                         Text(active.name).type(.t16).foregroundStyle(Palette.text).multilineTextAlignment(.center)
                         Icon.down.image(IconSize.small).foregroundStyle(Palette.muted)
                     }
+                    // "3/12 sets · 12:34", the time left out when it doesn't fit (the PWA's .fit).
                     Ticking(every: 1) { now in
-                        Text(elapsed(active.startedAt, now) + dot + "\(done)/\(planned) sets").type(.t14).monospacedDigit()
-                            .foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                        let sets = HStack(spacing: 0) { Roll(value: done, style: .t14); Text("/\(planned) sets") }
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 0) { sets; Text(dot + elapsed(active.startedAt, now)) }
+                            sets
+                        }
+                        .type(.t14).monospacedDigit().foregroundStyle(Palette.muted).lineLimit(1)
                     }
                 }
             }

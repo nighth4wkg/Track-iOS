@@ -44,6 +44,8 @@ targets:
             CFBundleURLSchemes: [track]
         ITSAppUsesNonExemptEncryption: false
         NSSupportsLiveActivities: true
+        # Save image on a share card adds the picture to Photos.
+        NSPhotoLibraryAddUsageDescription: Track saves the pictures you share to Photos.
         # ProMotion: without it iPhone holds an app's own motion and scrolling to 60 Hz (measured on the iPhone 13 Pro Max:
         # late frames came in 16.7 ms steps, 8 ms with it), half the rate of the keyboard and other apps.
         CADisableMinimumFrameDurationOnPhone: true
