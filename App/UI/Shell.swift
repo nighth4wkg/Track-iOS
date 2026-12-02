@@ -63,6 +63,7 @@ struct Shell: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { keyboard = ($0.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0 }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = 0 }
         .onChange(of: phase) { _, now in
+            if now == .background { model.saveBeforeSuspend() }
             guard now == .active else { return }
             model.refreshDay()
             if model.training.active != nil, (model.training.restUntil ?? 0) <= nowMillis() { RestLive.idle() }

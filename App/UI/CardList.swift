@@ -613,6 +613,11 @@ struct CardList: UIViewControllerRepresentable {
 
         /// A touch goes to the row shown under the finger: mid-move a row's frame is already where it's going.
         private final class Scroll: UIScrollView {
+            /// No tap delay: a press shows on its first frame, and a drag that starts on a control still scrolls.
+            override init(frame: CGRect) { super.init(frame: frame); delaysContentTouches = false }
+            required init?(coder: NSCoder) { nil }
+            override func touchesShouldCancel(in view: UIView) -> Bool { true }
+
             /// Kept for later, the page comes back at its top, as it did made anew.
             override func didMoveToWindow() {
                 super.didMoveToWindow()

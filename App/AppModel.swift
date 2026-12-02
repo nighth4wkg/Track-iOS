@@ -232,6 +232,17 @@ final class AppModel {
         }
     }
 
+    /// Going to the background: the last save finishes before iOS suspends the app (it may be ended there unseen).
+    func saveBeforeSuspend() {
+        guard let saver else { return }
+        var task = UIBackgroundTaskIdentifier.invalid
+        task = UIApplication.shared.beginBackgroundTask { UIApplication.shared.endBackgroundTask(task); task = .invalid }
+        DispatchQueue.global(qos: .userInitiated).async {
+            saver.flush()
+            DispatchQueue.main.async { if task != .invalid { UIApplication.shared.endBackgroundTask(task) } }
+        }
+    }
+
     /// A figure worked out from the workouts (records, achievements, levels, ranks, streaks), kept until they change,
     /// so typing a set or dragging an exercise doesn't redo them on every screen. The comparison is instant while the
     /// workouts are untouched (the same storage).
