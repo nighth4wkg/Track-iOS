@@ -39,7 +39,7 @@ struct HomeScreen: View {
             UpNextCard(training: training, next: next, now: now).padding(.top, Space.s4)
             // Until the first workout: bring history from another app.
             if !offerHidden && training.sessions.isEmpty && training.active == nil { offer.padding(.top, Space.s3) }
-            if !training.splits.isEmpty { splits(training, next: next?.split.id).padding(.top, Space.s6) }
+            if !training.splits.isEmpty { splits(training).padding(.top, Space.s6) }
         }
         .background(SplitsTick())
         .onChange(of: training.splits.count) { _, count in if count < 2 { arranging = false } }
@@ -75,8 +75,8 @@ struct HomeScreen: View {
         .raised()
     }
 
-    private func splits(_ training: Training, next: String?) -> some View {
-        VStack(alignment: .leading, spacing: Space.s2) {
+    private func splits(_ training: Training) -> some View {
+        VStack(alignment: .leading, spacing: Space.s3) {
             HStack(spacing: Space.s3) {
                 Text("Your splits").type(.t20).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
@@ -94,7 +94,7 @@ struct HomeScreen: View {
             } else {
                 VStack(spacing: Space.s3) {
                     ForEach(training.splits) { split in
-                        SplitCard(split: split, next: training.active == nil && next == split.id)
+                        SplitCard(split: split)
                             .matchedGeometryEffect(id: split.id, in: rows, properties: .position)
                             .transition(.row)
                     }
@@ -223,38 +223,30 @@ extension AppModel {
     }
 }
 
-/// A split's tile, name and size, as a row on Home and in Arrange.
+/// A split's name over its size, as a row on Home and in Arrange.
 struct SplitLine: View {
     let split: Split
 
     var body: some View {
-        HStack(spacing: Space.s3) {
-            TrackMark(size: IconSize.medium).foregroundStyle(Palette.text)
-                .frame(width: Size.tile, height: Size.tile).raised(.control, .inner)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(split.name).type(.t16).foregroundStyle(Palette.text)
-                Text(split.exercises.isEmpty ? "Tap to add exercises" : split.summary).type(.t14).foregroundStyle(Palette.muted)
-            }
+        VStack(alignment: .leading, spacing: 0) {
+            Text(split.name).type(.t16).foregroundStyle(Palette.text)
+            Text(split.summary).type(.t14).foregroundStyle(Palette.muted)
         }
     }
 }
 
 /// One split on its own card: tap it for its page; swipe it left (or hold it) and its end becomes a red trash, which
-/// asks first. The one up next says so.
+/// asks first.
 private struct SplitCard: View {
     @Environment(AppModel.self) private var model
     let split: Split
-    let next: Bool
     @State private var armed = false
 
     var body: some View {
         HStack(spacing: 0) {
             Button { if armed { armed = false } else { model.open(.split(split.id)) } } label: {
-                HStack(spacing: Space.s3) {
-                    SplitLine(split: split)
-                    Spacer(minLength: 0)
-                    if next && !armed { Badge(text: "Next") }
-                }
+                SplitLine(split: split)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .pad()
                 .frame(minHeight: Size.controlRow)
                 .contentShape(Rectangle())
@@ -262,7 +254,7 @@ private struct SplitCard: View {
             .buttonStyle(RowStyle())
             .readies { if !armed { model.ready(.split(split.id)) } }
             if armed {
-                RoundButton(icon: .trash, label: "Delete \(split.name)", tint: Palette.danger) { armed = false; model.deleteSplit(split) }
+                RoundButton(icon: .trash, label: "Delete \(split.name)", tint: Palette.danger, flat: true) { armed = false; model.deleteSplit(split) }
                     .padding(.trailing, Space.s4)
             }
         }
@@ -293,25 +285,22 @@ struct NewSplitSheet: View {
             }
             .padding(.top, Space.s3)
             Text("Or start from a template").type(.t14).foregroundStyle(Palette.muted).padding(.top, Space.s6)
-            RowCard {
+            VStack(spacing: Space.s3) {
                 ForEach(SplitTemplate.all) { template in
                     Button { create(template.makeSplit()) } label: {
                         HStack(spacing: Space.s3) {
-                            VStack(alignment: .leading, spacing: 0) {
-                                Text(template.name).type(.t16).foregroundStyle(Palette.text)
-                                Text(template.exercises.joined(separator: ", ")).type(.t14).foregroundStyle(Palette.muted)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            Text(template.name).type(.t16).foregroundStyle(Palette.text).frame(maxWidth: .infinity, alignment: .leading)
                             Icon.plus.image(IconSize.medium).foregroundStyle(Palette.muted)
                         }
                         .pad()
                         .frame(minHeight: Size.row)
                         .contentShape(Rectangle())
+                        .raised()
                     }
-                    .buttonStyle(RowStyle())
+                    .buttonStyle(CardStyle())
                 }
             }
-            .padding(.top, Space.s2)
+            .padding(.top, Space.s3)
             if let templateProblem { Text(templateProblem).type(.t14).foregroundStyle(Palette.danger).padding(.top, Space.s2) }
         }
     }

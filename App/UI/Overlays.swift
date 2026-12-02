@@ -87,7 +87,7 @@ extension EnvironmentValues {
     }
 
     private func make(_ sheet: Presented) -> Sheet {
-        Sheet(id: sheet.id, tall: sheet.tall, grab: true, content: sheet.view) { [weak model] in
+        Sheet(id: sheet.id, tall: sheet.tall, content: sheet.view) { [weak model] in
             // The keyboard goes in the same pass as the sheet, not first and then the sheet (measured: ~20-40 ms sooner).
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             model?.dismiss(sheet.id)
@@ -95,7 +95,7 @@ extension EnvironmentValues {
     }
 
     private func ask(_ confirm: Confirm) -> Sheet {
-        Sheet(id: confirm.id, tall: false, grab: false, content: AnyView(Ask(confirm: confirm))) { [weak model] in model?.confirm = nil }
+        Sheet(id: confirm.id, tall: false, content: AnyView(Ask(confirm: confirm))) { [weak model] in model?.confirm = nil }
     }
 
     func presentationController(forPresented presented: UIViewController, presenting: UIViewController?, source: UIViewController) -> UIPresentationController? {
@@ -150,27 +150,24 @@ private final class Presentation: UIPresentationController {
     }
 }
 
-/// One sheet (or the question) on its surface; one with a grab bar follows a finger down (from its scroll's top) and
+/// One sheet (or the question) on its surface, its grab bar on top: it follows a finger down (from its scroll's top) and
 /// closes when let go past 40% of its height or flicked.
 final class Sheet: UIViewController, UIGestureRecognizerDelegate {
     let id: UUID
     let tall: Bool
     private let host: UIHostingController<AnyView>
     private let close: () -> Void
-    private let grab: Bool
     private var pulled: CGFloat = 0
     private var pulling = false
     private weak var scroll: UIScrollView?
 
-    init(id: UUID, tall: Bool, grab: Bool, content: AnyView, close: @escaping () -> Void) {
-        (self.id, self.tall, self.grab, self.close) = (id, tall, grab, close)
+    init(id: UUID, tall: Bool, content: AnyView, close: @escaping () -> Void) {
+        (self.id, self.tall, self.close) = (id, tall, close)
         let model = Sheets.shared.model
         let body = VStack(spacing: 0) {
-            if grab {
-                Capsule().fill(Palette.handle).frame(width: Size.handle.width, height: Size.handle.height)
-                    .frame(maxWidth: .infinity).padding(.top, Size.handleTop).padding(.bottom, Space.s3)
-                    .accessibilityHidden(true)
-            }
+            Capsule().fill(Palette.handle).frame(width: Size.handle.width, height: Size.handle.height)
+                .frame(maxWidth: .infinity).padding(.top, Size.handleTop).padding(.bottom, Space.s3)
+                .accessibilityHidden(true)
             if tall { content } else { UpToContent { content } }
         }
         .frame(width: min(keyWindow?.bounds.width ?? Size.column, Size.column))
@@ -201,7 +198,6 @@ final class Sheet: UIViewController, UIGestureRecognizerDelegate {
         NSLayoutConstraint.activate([host.view.topAnchor.constraint(equalTo: view.topAnchor), host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
                                      host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor), host.view.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)])
         view.accessibilityViewIsModal = true
-        guard grab else { return }
         let pan = UIPanGestureRecognizer(target: self, action: #selector(pull))
         pan.delegate = self
         pan.cancelsTouchesInView = false
@@ -328,8 +324,7 @@ private struct Ask: View {
             .padding(.top, Space.s4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .pad()
-        .padding(.top, Space.s2)
+        .padding(.horizontal, Space.s4).padding(.bottom, Space.s4)
     }
 }
 
@@ -528,7 +523,7 @@ private struct Pill: View {
             Text(toast.text).type(.t14).fontWeight(.semibold).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
             if toast.undo != nil {
                 Button(toast.all ? "Undo all" : "Undo") { model.undo(toast) }
-                    .buttonStyle(SecondaryStyle(height: Size.tile, hug: true)).foregroundStyle(Palette.accent)
+                    .buttonStyle(SecondaryStyle(tint: Palette.accent, height: Size.tile, hug: true))
             }
             Button { model.endToast(toast.id) } label: {
                 Icon.close.image(IconSize.small).foregroundStyle(Palette.muted)

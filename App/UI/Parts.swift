@@ -11,14 +11,14 @@ struct RoundButton: View {
     /// An icon colour of its own (red for a delete).
     var tint: Color?
     var size = IconSize.round
+    /// A card's own: flat and muted (the PWA's .card .control).
+    var flat = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            icon.image(size)
-                .foregroundStyle(tint ?? Palette.text)
-                .frame(width: Size.control, height: Size.control)
-                .raised(.control, .pill)
+            let glyph = icon.image(size).foregroundStyle(tint ?? (flat ? Palette.muted : Palette.text)).frame(width: Size.control, height: Size.control)
+            if flat { glyph } else { glyph.raised(.control, .pill) }
         }
         .buttonStyle(CardStyle())
         .accessibilityLabel(label)
@@ -459,8 +459,9 @@ struct ArrangeList<Item: Identifiable, Content: View, End: View>: View {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 HStack(spacing: Space.s3) {
                     row(item).frame(maxWidth: .infinity, alignment: .leading)
-                    Icon.grip.image(IconSize.medium).foregroundStyle(Palette.text)
-                        .frame(width: Size.control, height: Size.control).raised(.control, .pill)
+                    // A card's control is flat and muted (the PWA's .card .control).
+                    Icon.grip.image(IconSize.medium).foregroundStyle(Palette.muted)
+                        .frame(width: Size.control, height: Size.control)
                         .contentShape(Circle())
                         .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
                             .updating($gripping) { _, state, _ in state = true }

@@ -142,7 +142,7 @@ extension AppModel {
     }
 
     func deleteSplit(_ split: Split) {
-        confirm = Confirm(title: "Delete \(split.name)?", message: "Its past workouts stay in History.", label: "Delete split",
+        confirm = Confirm(title: "Delete \(split.name)?", message: "Past workouts stay.", label: "Delete split",
                           destructive: true) { [weak self] in
             guard let self, let index = training.splits.firstIndex(where: { $0.id == split.id }) else { return }
             pages.removeAll { $0 == .split(split.id) }

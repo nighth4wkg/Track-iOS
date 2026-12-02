@@ -26,8 +26,8 @@ final class CardView: UIView {
     private let texts = UIView()
     private let name = Words(.t20, .text)
     private let muscle = Words(.t14, .muted)
-    private let options = RoundControl(.more)
-    private let remove = RoundControl(.close, tint: .danger)
+    private let options = RoundControl(.more, tint: .muted, surface: nil)
+    private let remove = RoundControl(.close, tint: .danger, surface: nil)
     private var arming: Arming?
 
     /// What it opens, built the first time it does and kept (closed, it's under the card's edge).
@@ -263,17 +263,16 @@ private final class SetsView: UIView {
     private var rows: [String: SetRowView] = [:]
     private var order: [String] = []
     private let add = PressControl()
-    private let addFill = RaisedView(.control, radius: nil)
-    private let addIcon = UIImageView(image: Icon.plus.ui(IconSize.medium))
-    private let addWords = Words(.button, .text, lines: 1)
+    private let addIcon = UIImageView(image: Icon.plus.ui(IconSize.small))
+    private let addWords = Words(.t14, .accent, weight: .semibold, lines: 1)
 
     init() {
         columns = (0..<6).map { _ in Words(.t12, .muted, lines: 1, align: .center) }
         super.init(frame: .zero)
         for column in columns { column.isAccessibilityElement = false; addSubview(column) }
-        addIcon.tintColor = .text
+        addIcon.tintColor = .accent
         addWords.show("Add set")
-        for view in [addFill, addIcon, addWords] as [UIView] { view.isUserInteractionEnabled = false; add.addSubview(view) }
+        for view in [addIcon, addWords] as [UIView] { view.isUserInteractionEnabled = false; add.addSubview(view) }
         add.isAccessibilityElement = true
         add.accessibilityLabel = "Add set"
         add.accessibilityTraits = .button
@@ -354,11 +353,11 @@ private final class SetsView: UIView {
             }
             y += height + (index < order.count - 1 ? Space.s2 : 0)
         }
-        y += Space.s4
-        let height = max(Size.control, addWords.line)
+        // A green link (the PWA's .link.wide) with a whole control's height to tap, its words a gap below the rows.
+        let height = Size.control
+        y += Space.s4 - (height - addWords.line) / 2
         if apply {
             add.frame = CGRect(x: 0, y: y, width: width, height: height)
-            addFill.frame = add.bounds
             addIcon.sizeToFit()
             let icon = addIcon.bounds.size, words = addWords.width
             // Label's icon and title, side by side in the middle.
@@ -406,7 +405,6 @@ final class SetRowView: UIView {
     private var done = false, best = false
     private var arming: Arming?
 
-    private let tile = RaisedView(.control, radius: Radius.inner)
     private let label = Words(.t16, .text, weight: .semibold, mono: true, lines: 1, align: .center)
     private let lastWords = Words(.t12, .muted, mono: true, lines: 1, shrink: Shrink.figure, align: .center)
     private let fields: [(id: String, well: SunkView, words: Words)] = ["kg", "reps", "rir"].map {
@@ -424,8 +422,7 @@ final class SetRowView: UIView {
         // The numbers from the first frame: filled in on appear, they came a frame after the row and sat still while
         // the rest of it slid in (a field filled on appear anywhere does that, so none is).
         show(set, unit)
-        tile.addSubview(label)
-        addSubview(tile)
+        addSubview(label)
         lastWords.isAccessibilityElement = true
         // With a grey target, the Last time opens why it's that.
         lastWords.isUserInteractionEnabled = true
@@ -575,8 +572,7 @@ final class SetRowView: UIView {
         var y = line
         if apply {
             let frames = Self.columns(width, y: 0, height: line)
-            tile.frame = frames[0]
-            label.frame = tile.bounds
+            label.frame = frames[0]
             lastWords.frame = frames[1]
             for (field, frame) in zip(fields, frames[2...4]) {
                 field.well.frame = frame

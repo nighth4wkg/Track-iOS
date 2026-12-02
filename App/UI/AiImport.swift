@@ -110,7 +110,7 @@ struct AiImport: View {
                         .type(.t14).foregroundStyle(Palette.muted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                RoundButton(icon: .trash, label: "Remove imported exercise \(index + 1)") { removeExercise(exercise.id) }
+                RoundButton(icon: .trash, label: "Remove imported exercise \(index + 1)", flat: true) { removeExercise(exercise.id) }
             }
             HStack(spacing: Space.s2) {
                 ForEach(["Set", unit.rawValue, "Reps", "RIR"], id: \.self) { Text($0).frame(maxWidth: Size.cell, alignment: .leading) }
@@ -128,7 +128,7 @@ struct AiImport: View {
                         }
                         number(set.reps.map { $0.formatted() }, "reps", index, at) { value in edit(exercise.id) { $0.sets[at].reps = value } }
                         number(set.rir.map { $0.formatted() }, "rir", index, at) { value in edit(exercise.id) { $0.sets[at].rir = value } }
-                        RoundButton(icon: .close, label: "Remove exercise \(index + 1) set \(at + 1)") { removeSet(exercise.id, set) }
+                        RoundButton(icon: .close, label: "Remove exercise \(index + 1) set \(at + 1)", flat: true) { removeSet(exercise.id, set) }
                     }
                 }
             }

@@ -496,7 +496,7 @@ struct PrimaryStyle: ButtonStyle {
 
 /// Every other button: a raised control pill; `danger` says it deletes, in red.
 struct SecondaryStyle: ButtonStyle {
-    var danger = false
+    var tint = Palette.text
     var height = Size.control
     /// As wide as its words (a sheet's Done), not the row.
     var hug = false
@@ -504,7 +504,7 @@ struct SecondaryStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .type(.button)
-            .foregroundStyle(danger ? Palette.danger : Palette.text)
+            .foregroundStyle(tint)
             // A tile-high one (the pill's Undo) has a field's sides (the PWA's .toast .undo).
             .padding(.horizontal, hug ? height == Size.tile ? Pad.field : Pad.secondary : 0)
             .frame(maxWidth: hug ? nil : .infinity, minHeight: height)

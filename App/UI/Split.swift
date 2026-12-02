@@ -38,9 +38,9 @@ struct SplitScreen: View {
                         ArrangeList(items: split.exercises, name: \.name, glides: rows, onMove: { from, to in
                             model.update(moving: false) { $0.edit(splitId) { $0.exercises = $0.exercises.moved(from, to: to) } }
                         }) { exercise in
-                            names(exercise)
+                            names(exercise, last, unit)
                         } end: { exercise in
-                            RoundButton(icon: .trash, label: "Remove \(exercise.name)") { remove(exercise) }
+                            RoundButton(icon: .trash, label: "Remove \(exercise.name)", flat: true) { remove(exercise) }
                         }
                     } else {
                         VStack(spacing: Space.s3) {
@@ -48,8 +48,7 @@ struct SplitScreen: View {
                                 HStack(spacing: Space.s3) {
                                     Text("\(index + 1)").type(.t16).monospacedDigit().foregroundStyle(Palette.text)
                                         .frame(width: Size.tile, height: Size.tile).raised(.control, .inner)
-                                    names(exercise).frame(maxWidth: .infinity, alignment: .leading)
-                                    Text(topSet(exercise, last, unit)).type(.t14).monospacedDigit().foregroundStyle(Palette.text).lineLimit(1)
+                                    names(exercise, last, unit).frame(maxWidth: .infinity, alignment: .leading)
                                 }
                                 .pad()
                                 .raised()
@@ -72,7 +71,7 @@ struct SplitScreen: View {
                     .padding(.top, Space.s3)
                 }
                 if editing {
-                    Button("Delete split") { model.deleteSplit(split) }.buttonStyle(SecondaryStyle(danger: true)).padding(.top, Space.s6)
+                    Button("Delete split") { model.deleteSplit(split) }.buttonStyle(SecondaryStyle(tint: Palette.danger)).padding(.top, Space.s6)
                 } else if let last, let finished = last.finishedAt {
                     HStack(spacing: Space.s3) {
                         VStack(alignment: .leading, spacing: 0) {
@@ -114,10 +113,11 @@ struct SplitScreen: View {
         }
     }
 
-    private func names(_ exercise: Exercise) -> some View {
+    /// Its name over "3 sets · 77.5 kg × 8".
+    private func names(_ exercise: Exercise, _ last: Session?, _ unit: TrackCore.Settings.Unit) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(exercise.name).type(.t16).foregroundStyle(Palette.text)
-            Text(count(exercise.setCount, "set")).type(.t14).foregroundStyle(Palette.muted)
+            Text(count(exercise.setCount, "set") + dot + topSet(exercise, last, unit)).type(.t14).foregroundStyle(Palette.muted)
         }
     }
 

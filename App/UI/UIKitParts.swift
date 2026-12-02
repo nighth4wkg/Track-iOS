@@ -320,18 +320,19 @@ class PressControl: UIControl {
     }
 }
 
-/// A round button holding one icon (RoundButton).
+/// A round button holding one icon (RoundButton); no surface: flat, as a card's own (the PWA's .card .control).
 final class RoundControl: PressControl {
-    private let fill: RaisedView
     /// The symbol, turned on its own (the workout's jump key points up or down).
     let icon = UIImageView()
 
-    init(_ icon: Icon, tint: UIColor = .text, surface: Surface = .control) {
-        fill = RaisedView(surface, radius: nil)
+    init(_ icon: Icon, tint: UIColor = .text, surface: Surface? = .control) {
         super.init(frame: CGRect(x: 0, y: 0, width: Size.control, height: Size.control))
-        fill.frame = bounds
-        fill.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        addSubview(fill)
+        if let surface {
+            let fill = RaisedView(surface, radius: nil)
+            fill.frame = bounds
+            fill.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            addSubview(fill)
+        }
         self.icon.image = icon.ui(IconSize.round)
         self.icon.tintColor = tint
         self.icon.contentMode = .center
