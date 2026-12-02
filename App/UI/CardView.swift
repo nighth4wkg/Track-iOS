@@ -736,7 +736,7 @@ final class SetRowView: UIView {
                                      reps: reps.isEmpty ? hint?.reps.map(String.init) ?? "" : reps, rir: rir, unit: unit)
         let gaps = state.set.done ? [] : empty(filled)
         if !gaps.isEmpty { return cue(gaps) }
-        flush()
+        cued = ([], ""); flush() // a typed RIR asked before; the grey targets fill it now
         rirTyped = false
         model?.toggle(filled, in: state.exercise.id)
     }
