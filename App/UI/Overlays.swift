@@ -11,6 +11,8 @@ private let closeShare: CGFloat = 0.4
 extension EnvironmentValues {
     /// Closes the sheet this view is in.
     @Entry var closeSheet: () -> Void = {}
+    /// Cards in a sheet take the control fill, a step lighter than the sheet (the PWA's .sheet .card).
+    @Entry var inSheet = false
 }
 
 /// The sheets and the question (model.sheets, model.confirm; the PWA's Sheet and AskSheet), each presented by UIKit over
@@ -173,6 +175,7 @@ final class Sheet: UIViewController, UIGestureRecognizerDelegate {
         .frame(width: min(keyWindow?.bounds.width ?? Size.column, Size.column))
         .frame(maxHeight: tall ? .infinity : nil, alignment: .top)
         .environment(\.closeSheet, close)
+        .environment(\.inSheet, true)
         host = UIHostingController(rootView: model.map { AnyView(body.calm($0)) } ?? AnyView(body))
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .custom

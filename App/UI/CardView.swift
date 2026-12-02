@@ -14,7 +14,9 @@ final class CardView: UIView {
 
     // Closed: its number, name and "1 of 3 sets · last 60×8", tapped to open, held to arrange.
     private let closed = PressControl()
-    private let tile = RaisedView(.control, radius: Radius.inner)
+    // The number's tile: no fill, its sets done drawn round its edge in green (the PWA's TileRing).
+    private let tile = UIView()
+    private let line = CAShapeLayer()
     private let number = Words(.t16, .text, mono: true, lines: 1, align: .center)
     private let closedName = Words(.t16, .text)
     private let detail = Words(.t14, .muted, mono: true)
@@ -42,6 +44,11 @@ final class CardView: UIView {
             addSubview(view)
         }
         tile.addSubview(number)
+        line.fillColor = nil
+        line.strokeColor = UIColor(Palette.accent).cgColor
+        line.lineWidth = Rings.card
+        line.lineCap = .round
+        tile.layer.addSublayer(line)
         for view in [tile, closedName, detail, chevron] as [UIView] { view.isUserInteractionEnabled = false; closed.addSubview(view) }
         chevron.tintColor = .muted
         closed.onPress = { [weak self] in self?.alpha = $0 ? Press.dim : 1 }
@@ -86,6 +93,11 @@ final class CardView: UIView {
         UIView.performWithoutAnimation {
             number.show("\(next.number)")
             number.textColor = next.current ? .accent : .text
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            line.strokeEnd = CGFloat(next.exercise.doneCount) / CGFloat(max(1, next.exercise.setCount))
+            // None at zero: a round cap on an empty line would still draw a dot.
+            line.isHidden = next.exercise.doneCount == 0
+            CATransaction.commit()
             closedName.show(next.exercise.name)
             detail.show(ExerciseCard.detail(next.exercise, last: next.last, next.unit))
             closed.accessibilityLabel = "\(next.number), \(next.exercise.name), \(detail.words)"
@@ -220,6 +232,7 @@ final class CardView: UIView {
                 closed.frame = CGRect(x: pad, y: pad, width: inner, height: top)
                 tile.frame = CGRect(x: 0, y: (top - Size.tile) / 2, width: Size.tile, height: Size.tile)
                 number.frame = tile.bounds
+                line.path = UIBezierPath(roundedRect: tile.bounds.insetBy(dx: Rings.card / 2, dy: Rings.card / 2), cornerRadius: Radius.inner - Rings.card / 2).cgPath
                 let x = Size.tile + Space.s3
                 closedName.frame = CGRect(x: x, y: (top - textHeight) / 2, width: textWidth, height: nameHeight)
                 detail.frame = CGRect(x: x, y: closedName.frame.maxY, width: textWidth, height: textHeight - nameHeight)

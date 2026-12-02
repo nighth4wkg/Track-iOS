@@ -2,8 +2,8 @@ import SwiftUI
 import TrackCore
 
 /// After Finish (the PWA's Complete): "Nice workout!" over its name and day, the XP card (the level ring, +XP, Level up,
-/// what's left to the next level and its bar), Duration · Volume · Streak tiles, each exercise's best set (new records
-/// marked), and Continue docked at the bottom, back to Home as the PWA.
+/// what's left to the next level), Duration · Volume · Sets · Streak tiles, each exercise's best set on its own card (new
+/// records marked), and Continue docked at the bottom, back to Home as the PWA.
 struct CompleteScreen: View {
     @Environment(AppModel.self) private var model
     let finished: Finished
@@ -28,27 +28,31 @@ struct CompleteScreen: View {
                 }
                 .rises(0)
                 xpCard(level).padding(.top, Space.s4).rises(1)
-                HStack(spacing: Space.s3) {
+                Cells(columns: 2, spacing: Space.s3, rowSpacing: Space.s3) {
                     StatTile(label: "Duration", value: "\(session.minutes)", unit: "min")
                     StatTile(label: "Volume", value: weight(session.volume, unit), unit: unit.rawValue)
+                    StatTile(label: "Sets", value: "\(session.loggedCount)")
                     StatTile(label: "Streak", value: "\(sessions.weeklyStreak(at: at))", unit: "wk")
                 }
-                .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, Space.s3)
                 .rises(2)
                 if !bests.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
                         Text("Best sets").type(.t20).foregroundStyle(Palette.text).padding(.top, Space.s6).accessibilityAddTraits(.isHeader)
-                        RowCard {
+                        VStack(spacing: Space.s3) {
                             ForEach(bests, id: \.name) { best in
-                                Row(title: best.name) {
+                                HStack(spacing: Space.s3) {
+                                    VStack(alignment: .leading, spacing: 0) {
+                                        Text(best.name).type(.t16).foregroundStyle(Palette.text)
+                                        Text(setText(best.set, unit)).type(.t14).monospacedDigit().foregroundStyle(Palette.muted)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                     if best.fresh { Badge(text: "New best").popsOnShow(after: Self.badgeDelay) }
-                                    Text(setText(best.set, unit))
-                                        .type(.t14).monospacedDigit().foregroundStyle(Palette.text)
                                 }
+                                .pad().frame(minHeight: Size.row).raised()
                             }
                         }
-                        .padding(.top, Space.s2)
+                        .padding(.top, Space.s3)
                     }
                     .rises(3)
                 }
@@ -79,7 +83,7 @@ struct CompleteScreen: View {
     /// Back to Home, done with the recap: Home comes back as a page does (owner: it cut straight to it).
     private func leave() { model.finished = nil; model.go(.home, swapping: false) }
 
-    /// The level ring with the level, +XP, and the bar to the next level.
+    /// The level ring with the level, +XP, and what's left to the next level.
     private func xpCard(_ level: Experience.Progress) -> some View {
         let fraction = Double(level.current) / Double(max(1, level.required))
         return HStack(spacing: Space.s4) {
@@ -98,7 +102,6 @@ struct CompleteScreen: View {
                     VStack(alignment: .leading, spacing: Space.s1) { xp; if finished.leveledUp { Badge(text: "Level up").popsOnShow(after: Self.badgeDelay) } }
                 }
                 Text("\(level.required - level.current) XP to Level \(level.level + 1)").type(.t14).foregroundStyle(Palette.muted)
-                Bar(value: fraction).padding(.top, Space.s2).accessibilityLabel("Level \(level.level + 1) progress")
             }
         }
         .pad()

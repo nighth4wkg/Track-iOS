@@ -108,6 +108,8 @@ enum Rings {
     static let level = (size: CGFloat(96), stroke: CGFloat(8))
     static let week = (size: CGFloat(88), stroke: CGFloat(8))
     static let rest = (size: CGFloat(36), stroke: CGFloat(4))
+    /// A card number tile's line (its size is the tile's).
+    static let card: CGFloat = 3
 }
 
 enum IconSize {
@@ -384,9 +386,10 @@ enum Depth {
 struct Raised: ViewModifier {
     let surface: Surface
     let corner: Corner
+    @Environment(\.inSheet) private var inSheet
 
     func body(content: Content) -> some View {
-        let shade = LinearGradient(colors: surface.shade, startPoint: .top, endPoint: .bottom)
+        let shade = LinearGradient(colors: (inSheet && surface == .card ? .control : surface).shade, startPoint: .top, endPoint: .bottom)
         content.background {
             if corner == .sheet {
                 UnevenRoundedRectangle(topLeadingRadius: Radius.sheet, topTrailingRadius: Radius.sheet, style: .continuous)
@@ -572,7 +575,7 @@ enum Icon: String {
     case home = "house", history = "calendar", progress = "chart.bar", rank = "medal", back = "chevron.left",
          next = "chevron.right", down = "chevron.down", up = "chevron.up", arrange = "arrow.up.arrow.down",
          grip = "line.3.horizontal", plus = "plus", check = "checkmark", close = "xmark", alert = "exclamationmark.circle",
-         play = "play.fill", search = "magnifyingglass", filter = "line.3.horizontal.decrease", more = "ellipsis",
+         play = "play", search = "magnifyingglass", filter = "line.3.horizontal.decrease", more = "ellipsis",
          trash = "trash", download = "square.and.arrow.down", eye = "eye", upload = "square.and.arrow.up", settings = "gearshape", minus = "minus", warning = "exclamationmark.triangle",
          badge = "rosette", data = "cylinder", about = "info.circle"
 
@@ -615,7 +618,8 @@ let floatingGap = Space.s6
 
 /// A total weight in the chosen unit, whole, grouped: "10,805".
 func weight(_ kg: Double, _ unit: TrackCore.Settings.Unit) -> String {
-    (kg * (unit == .lb ? Limits.poundsPerKilogram : 1)).formatted(.number.precision(.fractionLength(0)))
+    // Halves round up, as the PWA's Math.round (the formatter alone rounds them to even).
+    (kg * (unit == .lb ? Limits.poundsPerKilogram : 1)).rounded().formatted(.number.precision(.fractionLength(0)))
 }
 
 /// Now to the minute: what a memo that depends on the time is redone with, once a minute rather than every redraw.
