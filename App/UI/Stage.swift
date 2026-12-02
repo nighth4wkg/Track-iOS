@@ -109,22 +109,23 @@ private final class StageView: UIView {
 struct Calm<Content: View>: View {
     /// Given, not from the environment: this is the top of its screen, where the environment starts empty.
     let model: AppModel
-    /// Hidden (a page under another, the workout kept for later) it reads nothing, so no change elsewhere (a sheet,
-    /// a toast, a set) redraws it: shown again, it's given the latest (Stage). The hidden workout redrew in other
-    /// screens' first frames (build 122).
-    var live = true
+    /// A page's screen: hidden (under another, the workout kept for later) it reads nothing but which screen is on
+    /// top, so no change elsewhere (a sheet, a toast, a set) redraws it. The hidden workout redrew in other screens'
+    /// first frames (build 122).
+    var screen: Pages.Screen?
     @ViewBuilder let content: Content
 
     var body: some View {
+        let live = screen.map { Pages.want(model).last == $0 } ?? true
         Sampler.note("calm \(live ? "live" : "hidden")")
         // Only what's drawn below it (the training, the question SetKeyboard closes the keyboard for, the workout's bench):
-        // reading the pages, sheets and toast too, a page re-ran as it was left (Split back: its body 19 ms after the
-        // tab showed, 129) and under each sheet or toast.
+        // reading the sheets and toast too, a page re-ran under each of them (129).
         if live {
             _ = (model.training, model.confirm?.id, model.bench)
         }
         // A new day draws it anew: dates and "today" are worked out as it draws.
         return content
+            .environment(\.shown, live)
             .id(model.day)
             .environment(model)
             .tint(Palette.accent)

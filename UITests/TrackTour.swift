@@ -57,9 +57,12 @@ final class TrackTour: XCTestCase {
         tap(button("label BEGINSWITH 'Bench Press'"), "open Bench Press"); snap("27-session-open", after: 0.6)
         tap(button("label == 'Workout options'"), "session options"); snap("28-session-options", after: 0.8)
         tap(button("label == 'Delete workout'"), "Delete workout"); snap("29-session-delete-ask", after: 0.8)
-        tap(button("label == 'Cancel'"), "Cancel delete"); dismissSheet()
+        tap(button("label == 'Cancel'"), "Cancel delete")
         app.swipeUp(); app.swipeUp()
-        tap(button("label == 'Note'"), "Note"); app.typeText("Felt strong"); snap("30-session-note", after: 0.6)
+        tap(button("label == 'Note'"), "Note")
+        let note = app.textViews.firstMatch
+        if note.waitForExistence(timeout: 2) { note.typeText("Felt strong") } else { missing.append("note field"); print("TOUR missing: note field") }
+        snap("30-session-note", after: 0.6)
         tap(button("label == 'Done'"), "note Done"); snap("31-done-toast", after: 0.4); back("session")
 
         tap(button("label == 'Progress'"), "Progress"); snap("32-progress", after: 0.8)

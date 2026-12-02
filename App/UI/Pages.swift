@@ -48,7 +48,7 @@ import UIKit
     func follow() {
         guard let model, swipe == nil, nav.transitionCoordinator == nil else { return }
         readied()
-        let want: [Screen] = [.tabs] + (model.workoutOpen ? [.workout] : model.finished != nil ? [.complete] : model.pages.map { .page($0) })
+        let want = Self.want(model)
         let have = nav.viewControllers.compactMap { $0 as? Page }
         guard want != have.map(\.screen) else { return }
         let stack = want.enumerated().map { index, screen in
@@ -57,8 +57,12 @@ import UIKit
         // Pages dropped from under the top wait off the screen no more (the top one UIKit takes away after its move).
         for gone in have.dropLast() where !stack.contains(gone) { gone.view.removeFromSuperview() }
         nav.setViewControllers(stack, animated: !model.swapping)
-        for page in stack { page.shown = page === stack.last }
         if let top = stack.last, model.bar != top.bar { model.bar = top.bar }
+    }
+
+    /// The screens the model asks for, the shown one last.
+    static func want(_ model: AppModel) -> [Screen] {
+        [.tabs] + (model.workoutOpen ? [.workout] : model.finished != nil ? [.complete] : model.pages.map { .page($0) })
     }
 
     /// The page or workout readied (model.readyPage, model.readyWorkout) changed.
@@ -91,7 +95,6 @@ import UIKit
 
     /// Built and laid out off the screen's right edge, behind what shows.
     private func park(_ page: Page) {
-        page.shown = false
         let screen = keyWindow?.bounds ?? nav.view.bounds // the nav isn't laid out yet as the app starts
         page.view.frame = screen.offsetBy(dx: screen.width, dy: 0)
         page.view.accessibilityElementsHidden = true
@@ -202,35 +205,26 @@ import UIKit
     }
 }
 
-/// One screen in its hosting controller: given what it shows only as it's shown or hidden, so a change elsewhere (a
-/// set typed, a toast) doesn't redraw it while it's covered (Calm).
+/// One screen in its hosting controller, its view given once: shown only while it's the model's top screen, so a change
+/// elsewhere (a set typed, a toast) doesn't redraw it while it's covered (Calm).
 final class Page: UIHostingController<AnyView> {
     let screen: Pages.Screen
-    private weak var model: AppModel?
-    var shown = true { didSet { if shown != oldValue { draw() } } }
     /// Its floating bar's height (Pages gives the top one's to the toast).
     private(set) var bar: CGFloat = 0
 
     init(_ screen: Pages.Screen, _ model: AppModel) {
-        (self.screen, self.model) = (screen, model)
+        self.screen = screen
         super.init(rootView: AnyView(EmptyView()))
         view.backgroundColor = .clear
-        draw()
+        rootView = AnyView(Calm(model: model, screen: screen) { Self.content(screen, model) }.onPreferenceChange(FloatingBar.self) { [weak self] bar in
+            self?.bar = bar
+            if Pages.want(model).last == screen, model.bar != bar { model.bar = bar }
+        })
     }
 
     required init?(coder: NSCoder) { nil }
 
-    private func draw() {
-        guard let model else { return }
-        let shown = shown
-        rootView = AnyView(Calm(model: model, live: shown) { content(model).environment(\.shown, shown) }
-            .onPreferenceChange(FloatingBar.self) { [weak self] bar in
-                self?.bar = bar
-                if self?.shown == true, model.bar != bar { model.bar = bar }
-            })
-    }
-
-    @ViewBuilder private func content(_ model: AppModel) -> some View {
+    @ViewBuilder private static func content(_ screen: Pages.Screen, _ model: AppModel) -> some View {
         switch screen {
         case .tabs: Tabs()
         case .workout: WorkoutScreen()

@@ -267,6 +267,7 @@ class PressControl: UIControl {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        accessibilityTraits = .button
         addTarget(self, action: #selector(fire), for: .touchUpInside)
         addTarget(self, action: #selector(lifted), for: .touchUpOutside)
     }
