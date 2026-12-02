@@ -139,7 +139,7 @@ struct WhySheet: View {
     var body: some View {
         let exercise = model.training.active?.exercises.first { $0.id == exerciseId }
         let index = exercise?.sets.firstIndex { $0.id == setId }
-        let now = exercise.flatMap { exercise in index.flatMap { index in model.why(exercise, index).map { ("Set \(exercise.setLabels[index]) target", exercise.name, $0) } } }
+        let now = exercise.flatMap { exercise in index.flatMap { index in model.why(exercise, index).map { (title: "Set \(exercise.setLabels[index]) target", name: exercise.name, rows: $0) } } }
         if let why = now ?? shown {
             SheetFrame(title: why.title, subtitle: why.name) {
                 RowCard {
