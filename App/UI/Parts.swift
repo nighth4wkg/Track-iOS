@@ -47,7 +47,7 @@ struct Seg<Value: Hashable>: View {
     let options: [(value: Value, text: String)]
     @Binding var value: Value
     var short = false
-    /// Small, inside a row (kg / lb).
+    /// Hugs its choices, inside a row (the PWA's .units: kg / lb).
     var compact = false
     var columns: Int?
     var moves = false
@@ -58,7 +58,7 @@ struct Seg<Value: Hashable>: View {
             Text(short ? String(text.prefix(1)) : text)
                 .type(.t14).fontWeight(.semibold).lineLimit(1)
                 .foregroundStyle(lit ? Palette.text : Palette.muted)
-                .frame(maxWidth: .infinity, minHeight: compact ? Size.compact : Size.control)
+                .frame(maxWidth: .infinity, minHeight: Size.control)
                 .frame(minWidth: short || compact ? Size.cell : nil)
                 .accessibilityLabel(text)
         }

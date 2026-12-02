@@ -59,32 +59,25 @@ struct ExercisePicker: View {
         SheetFrame(title: title ?? (replacing == nil ? "Add exercise" : "Swap exercise"), subtitle: subtitle ?? replacing,
                    pinned: AnyView(VStack(spacing: Space.s3) {
             top
-            Field(placeholder: "Search exercises", text: $query, label: "Search exercises", icon: .search,
+            Field(placeholder: "Search", text: $query, label: "Search exercises", icon: .search,
                   submit: { if custom { pick(typed) } else if let first = results.first { pick(first) } })
             Seg(label: "Muscle", options: (["All"] + LiftTable.groups).map { (value: $0, text: $0) }, value: $group, columns: 3)
         }.padding(.top, Space.s3))) {
             if custom {
-                RowCard { row(typed, choices) }.padding(.top, Space.s4)
+                row(typed, choices).padding(.top, Space.s3)
             }
             if !best.isEmpty {
                 Text("Best match").type(.t14).foregroundStyle(Palette.muted).padding(.top, Space.s6)
-                RowCard { ForEach(best, id: \.self) { row($0, choices) } }.padding(.top, Space.s2)
+                VStack(spacing: Space.s3) { ForEach(best, id: \.self) { row($0, choices) } }.padding(.top, Space.s3)
             }
             if match == nil, query.isEmpty, group == "All", !recent.isEmpty {
                 Text("Recent").type(.t14).foregroundStyle(Palette.muted).padding(.top, Space.s6)
-                RowCard { ForEach(recent, id: \.self) { row($0, choices) } }.padding(.top, Space.s2)
+                VStack(spacing: Space.s3) { ForEach(recent, id: \.self) { row($0, choices) } }.padding(.top, Space.s3)
             }
             Text(query.isEmpty ? "All exercises" : count(results.count, "result")).type(.t14).foregroundStyle(Palette.muted).padding(.top, Space.s6)
             if !results.isEmpty {
-                // Built as they scroll in (RowCard builds every row): a filter tap costs a screenful, not the list.
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(results.prefix(shown).enumerated()), id: \.element) { index, name in
-                        row(name, choices).overlay(alignment: .top) { if index > 0 { Palette.line.frame(height: Size.hairline) } }
-                    }
-                }
-                .clipShape(Corner.card.shape)
-                .raised()
-                .padding(.top, Space.s2)
+                // Built as they scroll in: a filter tap costs a screenful, not the list.
+                LazyVStack(spacing: Space.s3) { ForEach(results.prefix(shown), id: \.self) { row($0, choices) } }.padding(.top, Space.s3)
             }
             if results.count > shown {
                 Button("Show more") { shown += Self.page }.buttonStyle(SecondaryStyle()).padding(.top, Space.s3)
@@ -129,17 +122,18 @@ struct ExercisePicker: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Button { pick(name) } label: {
                 (isAdded ? Icon.check : Icon.plus).image(IconSize.medium, bold: true)
-                    .foregroundStyle(isAdded ? Palette.onGreen : Palette.text)
+                    .foregroundStyle(isAdded ? Palette.onGreen : Palette.muted)
                     .frame(width: Size.control, height: Size.control)
-                    .raised(isAdded ? .green : .control, .pill)
+                    .background { if isAdded { Color.clear.raised(.green, .pill) } }
             }
             .buttonStyle(CardStyle())
             .pops(when: isAdded)
             .accessibilityLabel("\(replacing == nil ? "Add" : "Use") \(name)")
             .sensoryFeedback(.impact(weight: .light), trigger: isAdded) { _, now in now }
         }
-        .padding(.horizontal, Space.s4).padding(.vertical, Space.s3)
+        .pad()
         .frame(minHeight: Size.row)
+        .raised()
     }
 
     private func pick(_ name: String) {

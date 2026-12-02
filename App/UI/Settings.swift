@@ -48,10 +48,10 @@ struct SettingsScreen: View {
                         value: Binding(get: { settings.unit }, set: { unit in model.update { $0.settings.unit = unit } }), compact: true)
                 }
                 titled("Weekly goal", "Days a week") {
-                    RoundButton(icon: .minus, label: "One day fewer", size: IconSize.medium) { model.update { $0.settings.weeklyGoal -= 1 } }
+                    RoundButton(icon: .minus, label: "One day fewer", size: IconSize.medium, flat: true) { model.update { $0.settings.weeklyGoal -= 1 } }
                         .disabled(settings.weeklyGoal <= Limits.weeklyGoal.lowerBound)
                     Text("\(settings.weeklyGoal)").type(.t16).monospacedDigit().foregroundStyle(Palette.text)
-                    RoundButton(icon: .plus, label: "One day more", size: IconSize.medium) { model.update { $0.settings.weeklyGoal += 1 } }
+                    RoundButton(icon: .plus, label: "One day more", size: IconSize.medium, flat: true) { model.update { $0.settings.weeklyGoal += 1 } }
                         .disabled(settings.weeklyGoal >= Limits.weeklyGoal.upperBound)
                 }
                 .sensoryFeedback(.selection, trigger: settings.weeklyGoal)

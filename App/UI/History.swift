@@ -23,7 +23,7 @@ struct HistoryScreen: View {
             TabHead(title: "History") {
                 RoundButton(icon: .filter, label: datesOpen ? "Hide date range" : "Filter by date") { Motion.tap { datesOpen.toggle() } }
             }
-            Field(placeholder: "Search workouts or exercises", text: $query, label: "Search workouts or exercises", icon: .search)
+            Field(placeholder: "Search", text: $query, label: "Search workouts or exercises", icon: .search)
                 .padding(.top, Space.s4)
             if datesOpen {
                 HStack(alignment: .top, spacing: Space.s3) {
@@ -233,9 +233,9 @@ struct MonthGrid: View {
             HStack(spacing: Space.s2) {
                 Text(month.formatted(.gregorian.month(.wide).year())).type(.t16).foregroundStyle(Palette.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                RoundButton(icon: .back, label: "Previous month", size: IconSize.medium) { step(-1) }
+                RoundButton(icon: .back, label: "Previous month", size: IconSize.medium, flat: true) { step(-1) }
                     .disabled(month <= HistoryCalendar.monthStart(range.lowerBound))
-                RoundButton(icon: .next, label: "Next month", size: IconSize.medium) { step(1) }
+                RoundButton(icon: .next, label: "Next month", size: IconSize.medium, flat: true) { step(1) }
                     .disabled(month >= HistoryCalendar.monthStart(range.upperBound))
             }
             Cells(columns: columns) {
