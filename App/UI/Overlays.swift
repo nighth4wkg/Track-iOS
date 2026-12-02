@@ -44,7 +44,7 @@ extension EnvironmentValues {
         guard !busy, let model, let root = keyWindow?.rootViewController else { return }
         let want = model.sheets.map(\.id) + [model.confirm?.id].compactMap { $0 }
         var keep = 0
-        while keep < up.count, keep < want.count, up[keep].id == want[keep].id { keep += 1 }
+        while keep < up.count, keep < want.count, up[keep].id == want[keep] { keep += 1 }
         if keep < up.count {
             let going = Array(up[keep...])
             for sheet in going where !want.contains(sheet.id) { sheet.leave() }

@@ -107,12 +107,14 @@ struct ExercisePicker: View {
         let like = replacing ?? "", words = Set(LiftTable.nameKey(like).split(separator: " "))
         let lift = LiftTable.detect(like).lift?.id
         let ranked = ExerciseSearch.ranked(library.filter { $0 != like && groups.of($0, choices).contains(match) }, "", usage: usage)
-        return ranked.enumerated().map { order, name in
-            (name: name, order: order, same: lift != nil && LiftTable.detect(name).lift?.id == lift, used: usage[exerciseKey(name)] != nil,
-             shared: LiftTable.nameKey(name).split(separator: " ").filter(words.contains).count)
+        typealias Match = (name: String, order: Int, same: Bool, used: Bool, shared: Int)
+        let matches: [Match] = ranked.enumerated().map { order, name in
+            let same = lift != nil && LiftTable.detect(name).lift?.id == lift
+            let shared = LiftTable.nameKey(name).split(separator: " ").filter(words.contains).count
+            return (name, order, same, usage[exerciseKey(name)] != nil, shared)
         }
-        .sorted { a, b in a.same != b.same ? a.same : a.used != b.used ? a.used : a.shared != b.shared ? a.shared > b.shared : a.order < b.order }
-        .prefix(Self.best).map(\.name)
+        return matches.sorted { a, b in a.same != b.same ? a.same : a.used != b.used ? a.used : a.shared != b.shared ? a.shared > b.shared : a.order < b.order }
+            .prefix(Self.best).map(\.name)
     }
 
     /// The name over its muscle ("Added" in green once added), and + (✓ once added).
