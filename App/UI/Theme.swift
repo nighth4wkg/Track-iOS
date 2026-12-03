@@ -619,12 +619,6 @@ let floatingGap = Space.s6
 
 // MARK: Words and numbers, as the PWA's fmt.ts
 
-/// A total weight in the chosen unit, whole, grouped: "10,805".
-func weight(_ kg: Double, _ unit: TrackCore.Settings.Unit) -> String {
-    // Halves round up, as the PWA's Math.round (the formatter alone rounds them to even).
-    (kg * (unit == .lb ? Limits.poundsPerKilogram : 1)).rounded().formatted(.number.precision(.fractionLength(0)))
-}
-
 /// Now to the minute: what a memo that depends on the time is redone with, once a minute rather than every redraw.
 func minuteStamp(_ millis: Int) -> Int { millis / 60_000 }
 

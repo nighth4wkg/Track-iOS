@@ -30,7 +30,7 @@ struct CompleteScreen: View {
                 xpCard(level).padding(.top, Space.s4).rises(1)
                 Cells(columns: 2, spacing: Space.s3, rowSpacing: Space.s3) {
                     StatTile(label: "Duration", value: "\(session.minutes)", unit: "min")
-                    StatTile(label: "Volume", value: weight(session.volume, unit), unit: unit.rawValue)
+                    StatTile(label: "Volume", value: weight(session.volume, unit, compact: true), unit: unit.rawValue)
                     StatTile(label: "Sets", value: "\(session.loggedCount)")
                     StatTile(label: "Streak", value: "\(sessions.weeklyStreak(at: at))", unit: "wk")
                 }

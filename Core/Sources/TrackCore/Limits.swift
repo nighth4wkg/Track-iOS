@@ -37,4 +37,17 @@ public enum Limits {
         format.locale = Locale(identifier: "en_US")
         return format.string(from: NSNumber(value: value)) ?? String(value)
     }
+
+    /// From six digits a total tile writes "123K": the exact number no longer fits its column (the PWA's COMPACT_FROM).
+    static let compactFrom = 100_000.0
+}
+
+/// A total weight in the unit, whole, grouped: "10,805"; `compact` from Limits.compactFrom on: "123K", "1.3M"
+/// (English Intl compact: two significant digits at least, halves away from zero, as the PWA's total()).
+public func weight(_ kg: Double, _ unit: Settings.Unit, compact: Bool = false) -> String {
+    let n = (kg * (unit == .lb ? Limits.poundsPerKilogram : 1)).rounded()
+    guard compact, n >= Limits.compactFrom else { return Limits.grouped(Int(n)) }
+    let (shown, suffix) = [(1e3, "K"), (1e6, "M"), (1e9, "B"), (1e12, "T")].lazy
+        .map { n / $0 < 10 ? ((n / $0 * 10).rounded() / 10, $1) : ((n / $0).rounded(), $1) }.first { $0.0 < 1000 || $0.1 == "T" }!
+    return (shown == shown.rounded() ? String(Int(shown)) : String(shown)) + suffix
 }

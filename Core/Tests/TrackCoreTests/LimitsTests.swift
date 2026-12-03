@@ -11,6 +11,14 @@ final class LimitsTests: XCTestCase {
         XCTAssertEqual(Limits.grouped(Limits.reps), "1,000")
     }
 
+    func testTotalTilesGoCompactFromSixDigits() {
+        XCTAssertEqual(weight(99_999.4, .kg, compact: true), "99,999")
+        XCTAssertEqual(weight(123_456, .kg), "123,456")
+        for (kg, text) in [(123_456.0, "123K"), (150_500, "151K"), (999_600, "1M"), (1_250_000, "1.3M"), (12_345_678, "12M")] {
+            XCTAssertEqual(weight(kg, .kg, compact: true), text)
+        }
+    }
+
     func testTheEdgesTheMessagesNameAreInside() throws {
         let low = try XCTUnwrap(TrainingSet.kilograms(from: "45", unit: .lb)), high = try XCTUnwrap(TrainingSet.kilograms(from: "881", unit: .lb))
         XCTAssertTrue(Limits.bodyweight.contains(low) && Limits.bodyweight.contains(high))

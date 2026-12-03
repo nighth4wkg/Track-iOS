@@ -26,7 +26,7 @@ struct SessionScreen: View {
                 }
                 Cells(columns: 2, spacing: Space.s3, rowSpacing: Space.s3) {
                     StatTile(label: "Duration", value: "\(current.minutes)", unit: "min")
-                    StatTile(label: "Volume", value: weight(current.volume, unit), unit: unit.rawValue)
+                    StatTile(label: "Volume", value: weight(current.volume, unit, compact: true), unit: unit.rawValue)
                     StatTile(label: "Sets", value: "\(current.loggedCount)")
                     StatTile(label: "Avg RIR", value: rir.formatted(.number.precision(.fractionLength(1))))
                 }
