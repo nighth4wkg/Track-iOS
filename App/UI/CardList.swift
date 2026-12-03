@@ -210,8 +210,8 @@ struct CardList: UIViewControllerRepresentable {
 
         override func viewDidLayoutSubviews() {
             super.viewDidLayoutSubviews()
-            // The dock over the home indicator, less what of the screen's edge the page's own safe area already keeps clear.
-            let bottom = max(0, dock + (view.window?.safeAreaInsets.bottom ?? 0) - scroll.safeAreaInsets.bottom)
+            // The dock over what the page's safe area keeps clear (the keyboard: the bar sits on it), or the home indicator.
+            let bottom = dock + max(0, (view.window?.safeAreaInsets.bottom ?? 0) - scroll.safeAreaInsets.bottom)
             if scroll.contentInset.bottom != bottom { scroll.contentInset.bottom = bottom; scroll.verticalScrollIndicatorInsets.bottom = bottom }
             if scroll.bounds.width != width {
                 width = scroll.bounds.width

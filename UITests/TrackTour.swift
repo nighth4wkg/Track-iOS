@@ -29,6 +29,9 @@ final class TrackTour: XCTestCase {
 
         tap(button("label == 'Start workout'"), "Start workout"); snap("09-workout", after: 1)
         tap(button("label == 'Reps in reserve, Set 1'"), "set 1 RIR"); snap("10-keyboard", after: 0.8)
+        tap(button("label == 'Reps in reserve, Set 3'"), "set 3 RIR"); snap("10b-keyboard-last-set", after: 0.8)
+        app.swipeUp(); snap("10c-keyboard-page-end", after: 0.8); app.swipeDown()
+        tap(button("label == 'Reps in reserve, Set 1'"), "set 1 RIR again")
         app.typeKeys("0"); allowNotificationsIfAsked()
         tap(button("label == 'Done'"), "keyboard Done")
         tap(button("label BEGINSWITH 'Mark ' AND label ENDSWITH ' done'"), "tick set 1"); snap("11-rest", after: 0.8)
