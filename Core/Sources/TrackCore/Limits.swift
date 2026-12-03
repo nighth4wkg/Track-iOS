@@ -47,7 +47,10 @@ public enum Limits {
 public func weight(_ kg: Double, _ unit: Settings.Unit, compact: Bool = false) -> String {
     let n = (kg * (unit == .lb ? Limits.poundsPerKilogram : 1)).rounded()
     guard compact, n >= Limits.compactFrom else { return Limits.grouped(Int(n)) }
-    let (shown, suffix) = [(1e3, "K"), (1e6, "M"), (1e9, "B"), (1e12, "T")].lazy
-        .map { n / $0 < 10 ? ((n / $0 * 10).rounded() / 10, $1) : ((n / $0).rounded(), $1) }.first { $0.0 < 1000 || $0.1 == "T" }!
+    var shown = n, suffix = ""
+    for (size, name) in [(1e3, "K"), (1e6, "M"), (1e9, "B"), (1e12, "T")] where suffix.isEmpty || shown >= 1000 {
+        let value: Double = n / size
+        (shown, suffix) = (value < 10 ? (value * 10).rounded() / 10 : value.rounded(), name)
+    }
     return (shown == shown.rounded() ? String(Int(shown)) : String(shown)) + suffix
 }
